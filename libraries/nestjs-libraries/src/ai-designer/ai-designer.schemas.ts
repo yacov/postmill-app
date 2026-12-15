@@ -71,10 +71,11 @@ const BackgroundSchema = z
 // instead of rejecting — a single off value must never sink an otherwise-valid
 // plan (same philosophy as the RecipeName note below).
 const craftNumber = (min: number, max: number, int = false) =>
-  z.preprocess((v) => {
-    let n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
-    if (typeof n !== 'number' || !Number.isFinite(n)) return v;
-    if (int) n = Math.round(n);
+  z.preprocess((v: unknown) => {
+    const raw: unknown =
+      typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return v;
+    const n = int ? Math.round(raw) : raw;
     return Math.min(max, Math.max(min, n));
   }, z.number());
 
