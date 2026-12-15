@@ -43,7 +43,7 @@ const SCOPE_LABELS: Record<string, { key: string; text: string }> = {
 const FEDERATION_CLIENTS: Record<string, { name: string; description: string }> = {
   federation: {
     name: 'Postmill Template Store',
-    description: 'Sign in with your Postmill account',
+    description: 'Sign in with your QAI Studio account',
   },
 };
 

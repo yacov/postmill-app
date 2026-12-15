@@ -44,7 +44,7 @@ export const TemplateStoreTab = () => {
   const connect = () => pairing.start('/settings/templates');
   const disconnect = async () => {
     const approved = await decision.open({
-      title: t('template_store_disconnect_title', 'Disconnect Postmill Templates?'),
+      title: t('template_store_disconnect_title', 'Disconnect QAI Studio Templates?'),
       description: t(
         'template_store_disconnect_description',
         'This workspace will no longer submit designs or read its store listings. Existing store listings and purchases are not deleted.'

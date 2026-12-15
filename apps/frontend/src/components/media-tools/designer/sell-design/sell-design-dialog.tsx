@@ -115,7 +115,7 @@ export const ResultView = ({
   const status = submission.status;
   const content: Record<string, { title: string; description: string; tone: string }> = {
     pending_review: { title: t('sell_pending_title', 'Your design is pending review'), description: t('sell_pending_description', 'The store has verified the package and prepared protected samples. An operator now reviews rights, fonts, linked media and listing quality before it can go on sale.'), tone: 'text-priorityMedium' },
-    live: { title: t('sell_live_title', 'Your design is live'), description: t('sell_live_description', 'The listing is approved and available in Postmill Templates.'), tone: 'text-(--positive)' },
+    live: { title: t('sell_live_title', 'Your design is live'), description: t('sell_live_description', 'The listing is approved and available in QAI Studio Templates.'), tone: 'text-(--positive)' },
     rejected: { title: t('sell_rejected_title', 'The listing was not approved'), description: submission.listing?.rejectionReason || submission.processingError || t('sell_rejected_description', 'Open the selling dashboard for the review details. You can edit the design and submit a new version.'), tone: 'text-dangerText' },
     failed: { title: t('sell_failed_title', 'The submission could not be completed'), description: failureCopy(submission, t), tone: 'text-dangerText' },
     cancelled: { title: t('sell_cancelled_title', 'The submission was cancelled'), description: t('sell_cancelled_description', 'No listing was created from this attempt. Temporary submission files are being removed. You can start a new submission whenever you are ready.'), tone: 'text-newTableText' },
@@ -127,7 +127,7 @@ export const ResultView = ({
   };
   const selected = content[status] || {
     title: t('sell_unknown_title', 'This listing has a new store status'),
-    description: t('sell_unknown_description', 'This Postmill version does not recognize “{{status}}”. Open the selling dashboard for the current state.', { status }),
+    description: t('sell_unknown_description', 'This QAI Studio version does not recognize “{{status}}”. Open the selling dashboard for the current state.', { status }),
     tone: 'text-newTableText',
   };
   const selling = `${submission.storeOrigin}/selling`;

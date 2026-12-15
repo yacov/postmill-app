@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Dashboard',
-  description: 'Postmill Dashboard',
+  description: 'QAI Studio Dashboard',
 };
 
 export default function DashboardPage() {

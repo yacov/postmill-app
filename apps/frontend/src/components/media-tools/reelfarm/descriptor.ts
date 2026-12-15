@@ -26,7 +26,7 @@ export const reelfarmDescriptor: StudioDescriptor = {
       key: 'slideshow',
       label: 'Prompt → Slideshow',
       operation: 'video',
-      description: 'Generate an AI slideshow, then let Postmill convert the returned slides into a silent MP4 locally.',
+      description: 'Generate an AI slideshow, then let QAI Studio convert the returned slides into a silent MP4 locally.',
       fields: [
         {
           type: 'prompt',
