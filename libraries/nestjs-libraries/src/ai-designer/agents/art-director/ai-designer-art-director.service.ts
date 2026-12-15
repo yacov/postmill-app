@@ -48,10 +48,19 @@ import {
   URL_TLDS,
 } from '../../conductor/brief-values';
 
-const PlanResponseSchema = z.object({
-  type: z.string(),
-  plans: z.array(z.any()),
-});
+// Model structured output is non-deterministic about the response envelope.
+// Across runs the same prompt yields the bare `DesignPlan[]` array, a
+// `{ plans: [...] }` object with the constant `type` field dropped, or the full
+// `{ type: "plans", plans: [...] }` the prompt asks for. The plans array is the
+// real payload, so normalize a top-level array into the envelope and default the
+// redundant `type` discriminator rather than failing on envelope shape.
+const PlanResponseSchema = z.preprocess(
+  (v) => (Array.isArray(v) ? { type: 'plans', plans: v } : v),
+  z.object({
+    type: z.string().default('plans'),
+    plans: z.array(z.any()),
+  })
+);
 
 /** URL/domain tokens, sharing the spoken-URL normalizer's TLD allowlist. */
 const URL_TOKEN_RE = new RegExp(
@@ -151,8 +160,16 @@ export class AiDesignerArtDirectorService implements OnModuleInit {
     // Only validated plans may reach paid composition and asset generation.
     plans = plans.slice(0, variants);
 
-    // Assign fresh, unique variantIds so every returned plan is distinct.
-    plans = plans.map((plan) => ({ ...plan, variantId: randomUUID() }));
+    // Stamp the routed skill and a fresh, unique variantId on every plan. The
+    // model is asked to echo `skill` per plan but omits it intermittently (its
+    // structured output is non-deterministic), and the conductor drops any plan
+    // missing `skill`. The art-director routed the skill itself, so default to
+    // that rather than lose an otherwise-valid plan.
+    plans = plans.map((plan) => ({
+      ...plan,
+      skill: plan.skill || skillId,
+      variantId: randomUUID(),
+    }));
 
     return {
       content: JSON.stringify({ type: 'plans', plans }),
@@ -1480,8 +1497,17 @@ export class AiDesignerArtDirectorService implements OnModuleInit {
     }
     const candidate = item as Record<string, unknown>;
 
-    if (typeof candidate.concept !== 'string') {
-      return '"concept" is missing or not a string';
+    // `concept` is a descriptive field (it feeds imagery synthesis) that the
+    // model omits intermittently — its structured output is non-deterministic
+    // and the array of slots, not the prose concept, is the real signal. Default
+    // it from the next-best descriptive field rather than dropping an otherwise-
+    // valid, fully-slotted plan.
+    if (typeof candidate.concept !== 'string' || candidate.concept.trim() === '') {
+      const fallback =
+        (typeof candidate.rationale === 'string' && candidate.rationale.trim()) ||
+        (typeof candidate.label === 'string' && candidate.label.trim()) ||
+        '';
+      candidate.concept = fallback;
     }
     if (!Array.isArray(candidate.slots)) {
       return '"slots" is missing or not an array';

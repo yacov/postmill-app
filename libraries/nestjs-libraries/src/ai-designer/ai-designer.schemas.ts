@@ -63,12 +63,30 @@ const BackgroundSchema = z
   })
   .passthrough();
 
+// A craft-range number that tolerates real model output. Models routinely
+// quote numeric style values (fontWeight "800") and land a hair outside the
+// craft range (lineHeight 1.65, a radius past the cap). The style comments
+// below already describe these as values "clamped to craft ranges", so honor
+// that intent literally: coerce numeric strings and clamp into [min,max]
+// instead of rejecting — a single off value must never sink an otherwise-valid
+// plan (same philosophy as the RecipeName note below).
+const craftNumber = (min: number, max: number, int = false) =>
+  z.preprocess((v) => {
+    let n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    if (typeof n !== 'number' || !Number.isFinite(n)) return v;
+    if (int) n = Math.round(n);
+    return Math.min(max, Math.max(min, n));
+  }, z.number());
+
 const SlotStyleSchema = z
   .object({
     fontFamily: z.string().max(200).optional(),
-    fontWeight: z.number().int().min(100).max(900).optional(),
+    fontWeight: craftNumber(100, 900, true).optional(),
     fill: z.string().max(100).optional(),
     // Legacy two-stop tuple or the full form (multi-stop, radial + focal).
+    // A malformed gradient (wrong shape, stray stop, out-of-range angle) must
+    // never sink the whole plan — it degrades to no gradient, exactly as
+    // `kind` degrades to its default, and the composer supplies its own.
     gradient: z
       .union([
         z.tuple([z.string().max(100), z.string().max(100)]),
@@ -88,13 +106,15 @@ const SlotStyleSchema = z
             .max(5),
         }),
       ])
-      .optional(),
+      .optional()
+      .catch(undefined),
     stroke: z
       .object({
         color: z.string().max(100),
         width: z.number().min(0).max(50),
       })
-      .optional(),
+      .optional()
+      .catch(undefined),
     // true/false keeps the legacy preset behaviour; the object form gives the
     // planner full control over the drop shadow.
     shadow: z
@@ -107,33 +127,41 @@ const SlotStyleSchema = z
           offsetY: z.number().min(-100).max(100),
         }),
       ])
-      .optional(),
-    align: z.enum(['left', 'center', 'right']).optional(),
+      .optional()
+      .catch(undefined),
+    align: z.enum(['left', 'center', 'right']).optional().catch(undefined),
     // Tracking in px (negative tightens) and leading as a font-size multiple —
     // the two craft dials letterspaced caps and tight display type need.
-    letterSpacing: z.number().min(-2).max(20).optional(),
-    lineHeight: z.number().min(1).max(1.6).optional(),
-    opacity: z.number().min(0).max(1).optional(),
+    letterSpacing: craftNumber(-2, 20).optional(),
+    lineHeight: craftNumber(1, 1.6).optional(),
+    opacity: craftNumber(0, 1).optional(),
     // Condensation, case, paragraph rhythm and arc — the new type tools. All
     // clamped to craft ranges tighter than the document schema allows.
-    textScaleX: z.number().min(0.5).max(1.25).optional(),
-    textTransform: z.enum(['none', 'uppercase', 'lowercase', 'capitalize']).optional(),
-    paragraphSpacing: z.number().min(0).max(100).optional(),
-    firstLineIndent: z.number().min(0).max(100).optional(),
-    curve: z.enum(['arc-up', 'arc-down']).optional(),
+    textScaleX: craftNumber(0.5, 1.25).optional(),
+    textTransform: z
+      .enum(['none', 'uppercase', 'lowercase', 'capitalize'])
+      .optional()
+      .catch(undefined),
+    paragraphSpacing: craftNumber(0, 100).optional(),
+    firstLineIndent: craftNumber(0, 100).optional(),
+    curve: z.enum(['arc-up', 'arc-down']).optional().catch(undefined),
     borderRadius: z
       .union([
-        z.number().min(0).max(400),
+        craftNumber(0, 400),
         z.tuple([
-          z.number().min(0).max(400),
-          z.number().min(0).max(400),
-          z.number().min(0).max(400),
-          z.number().min(0).max(400),
+          craftNumber(0, 400),
+          craftNumber(0, 400),
+          craftNumber(0, 400),
+          craftNumber(0, 400),
         ]),
       ])
-      .optional(),
-    badgeStyle: z.enum(['pill', 'burst', 'ribbon']).optional(),
-    ctaStyle: z.enum(['pill', 'rect', 'underline', 'outline']).optional(),
+      .optional()
+      .catch(undefined),
+    badgeStyle: z.enum(['pill', 'burst', 'ribbon']).optional().catch(undefined),
+    ctaStyle: z
+      .enum(['pill', 'rect', 'underline', 'outline'])
+      .optional()
+      .catch(undefined),
   })
   .passthrough();
 
@@ -181,7 +209,8 @@ const DesignSlotSchema = z
         direction: z.enum(['left', 'right', 'top', 'bottom', 'full']),
         strength: z.number().min(0).max(1),
       })
-      .optional(),
+      .optional()
+      .catch(undefined),
     // Reference-measured placement, stamped DETERMINISTICALLY by the conductor
     // from `brief.referenceLayout` on reference-clone plans (the LLM is never
     // asked to copy numbers). All values are canvas-relative ratios so
@@ -196,7 +225,8 @@ const DesignSlotSchema = z
         xAnchor: z.enum(['left', 'center', 'right']).optional(),
         heightRatio: z.number().min(0).max(0.6).optional(),
       })
-      .optional(),
+      .optional()
+      .catch(undefined),
   })
   .passthrough();
 
@@ -210,7 +240,11 @@ const AssetNeedSchema = z
   .object({
     slotId: z.string().max(200),
     brief: z.string().max(1000),
-    prefer: z.enum(['generate', 'stock', 'either']),
+    // An out-of-enum (or missing) `prefer` must never sink a plan: a stored
+    // plan is re-validated when the brief carries it back as `lastPlans`, so a
+    // non-deterministic model value here would kill the whole session. Degrade
+    // to the most permissive choice, exactly as `kind` degrades below.
+    prefer: z.enum(['generate', 'stock', 'either']).catch('either'),
     // An unknown kind must never sink a plan — fall back to the default
     // (photo) exactly as ChannelLayoutSchema falls back.
     kind: z
@@ -230,7 +264,12 @@ export const DesignPlanSchema = z
     formatTemplate: z.string().max(200).optional(),
     styleId: PersistedStylePresetIdSchema.optional(),
     palette: z.array(z.string().max(100)).max(64),
-    typeScale: TypeScaleSchema,
+    // A missing or malformed typeScale must never sink a stored plan. The
+    // composer already supplies its own scale when none is present, and the
+    // planner does not reliably emit this record — so an absent value here
+    // degrades to undefined instead of killing the session on `lastPlans`
+    // re-validation.
+    typeScale: TypeScaleSchema.optional().catch(undefined),
     background: BackgroundSchema,
     slots: z.array(DesignSlotSchema).max(200),
     assetNeeds: z.array(AssetNeedSchema).max(200),

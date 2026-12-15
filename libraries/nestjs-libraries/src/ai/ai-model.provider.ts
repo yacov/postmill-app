@@ -1328,11 +1328,12 @@ export class AIModelProvider {
             });
 
             if (checkedOutput) {
+              // Step 1 — parse JSON. Some models (notably Claude) wrap
+              // structured output in a ```json fence (or add a line of prose)
+              // despite the system instruction not to. Strip that before
+              // parsing so valid-but-fenced JSON doesn't fail generateObject.
+              let parsed: unknown;
               try {
-                // Some models (notably Claude) wrap structured output in a
-                // ```json fence (or add a line of prose) despite the system
-                // instruction not to. Strip that before parsing so valid-but-
-                // fenced JSON doesn't fail generateObject (AI Designer / generator).
                 let jsonText = checkedOutput.trim();
                 const fence = jsonText.match(
                   /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i
@@ -1349,19 +1350,36 @@ export class AIModelProvider {
                     jsonText = jsonText.slice(start, end + 1);
                   }
                 }
-                const parsed = JSON.parse(jsonText);
-                if (_schema && typeof _schema.parse === 'function') {
-                  return _schema.parse(parsed) as T;
-                }
-                if (typeof parsed === 'object' && parsed !== null) {
-                  return parsed as T;
-                }
-                this._logger.warn(`generateObject parsed non-object output: ${typeof parsed}`);
-                return parsed as T;
+                parsed = JSON.parse(jsonText);
               } catch (parseErr) {
                 this._logger.error(`generateObject: failed to parse output as JSON: ${checkedOutput.substring(0, 200)}`);
                 throw new Error(`AI returned invalid JSON for structured output for scope "${scope}"`);
               }
+
+              // Step 2 — validate against the schema. Kept separate from JSON
+              // parsing so a schema mismatch is diagnosed as such (with the
+              // offending issues logged) instead of being mislabeled as
+              // "invalid JSON" — which hides prompt/schema drift.
+              if (_schema && typeof _schema.parse === 'function') {
+                try {
+                  return _schema.parse(parsed) as T;
+                } catch (schemaErr) {
+                  const issues = (schemaErr as any)?.issues;
+                  this._logger.error(
+                    `generateObject: output did not match schema for scope "${scope}": ${
+                      issues
+                        ? JSON.stringify(issues).substring(0, 300)
+                        : (schemaErr as any)?.message
+                    }`
+                  );
+                  throw new Error(`AI returned data that did not match the required schema for scope "${scope}"`);
+                }
+              }
+              if (typeof parsed === 'object' && parsed !== null) {
+                return parsed as T;
+              }
+              this._logger.warn(`generateObject parsed non-object output: ${typeof parsed}`);
+              return parsed as T;
             }
 
             throw new Error('AI returned empty response for structured output');
