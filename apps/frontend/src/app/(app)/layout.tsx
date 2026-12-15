@@ -42,7 +42,7 @@ import { ChunkErrorRecovery } from '@postmill-ai/frontend/components/layout/chun
 // that already carry the brand don't become "… · Postmill".
 export const metadata = {
   title: {
-    default: 'Postmill',
+    default: 'QAI Studio',
   },
 };
 
@@ -61,7 +61,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
-        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" href="/qai-favicon.svg" type="image/svg+xml" />
         {!!process.env.DATAFAST_WEBSITE_ID && (
           <Script
             data-website-id={process.env.DATAFAST_WEBSITE_ID}

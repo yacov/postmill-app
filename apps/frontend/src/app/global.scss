@@ -48,17 +48,22 @@
   font-family: 'Wendy One', sans-serif;
 }
 
+/* Headings inherit the UI font (Manrope) with heading weights — the playful
+   'Wendy One' display face is retired for the QAI look. */
 h1 {
-  font-family: 'Wendy One', sans-serif;
+  font-family: inherit;
+  font-weight: 700;
 }
 
 h2 {
-  font-family: 'Wendy One', sans-serif;
+  font-family: inherit;
+  font-weight: 700;
   color: var(--heading-accent);
 }
 
 h3 {
-  font-family: 'Wendy One', sans-serif;
+  font-family: inherit;
+  font-weight: 600;
 }
 
 @keyframes spin {
@@ -449,7 +454,7 @@ body * {
   -webkit-text-fill-color: white !important;
 }
 div div .set-font-family {
-  font-family: 'Helvetica Neue', Helvetica !important;
+  font-family: inherit !important;
   font-stretch: 100% !important;
   font-style: normal !important;
   font-weight: 400 !important;

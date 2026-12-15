@@ -1,54 +1,59 @@
+/* QAI Studio theme — warm brass palette, matched to qai-consulting.com.
+   Dark (default) = warm near-black + brass accent; light = cream + deep brass.
+   Social-platform colors (linkedin/facebook/…) are left as each platform's real
+   brand color on purpose. Brand tokens mirror src/index.css on the site:
+   dark  canvas #17120b · surface #1f1810 · ink #f4ede1 · accent #e6b655
+   light canvas #efe8da · surface #faf6ee · ink #2a2114 · accent #8a5e14 */
 :root {
   .dark {
     --new-back-drop: #000;
-    --new-settings: #242323;
-    --new-border: #252525;
-    --new-bgColor: #0e0e0e;
-    --new-bgColorInner: #1a1919;
-    --studio-bg: #0a0f1f;
-    --studio-border: #2a3450;
-    --new-sep: #454444;
-    --new-bgLineColor: #212121;
-    --new-textItemFocused: #1a1919;
-    --new-textItemBlur: #999999;
-    --new-boxFocused: #fff;
-    --new-textColor: 255 255 255;
-    --new-blockSeparator: #272626;
-    --new-btn-simple: #313030;
-    --new-btn-text: #ffffff;
-    --new-btn-primary: #2b5cd3;
-    /* Accessible accent text for subtle btnPrimary/15 chips (a11y: text-btnPrimary fails
-       AA ~3.3:1 on the tinted-over-dark bg). Lighter blue → ~5.9:1 on dark chip surfaces. */
-    --new-btn-primary-accent: #6d95ec;
-    /* Theme-aware danger/error text (a11y: text-dangerText is only ~2.5:1 on the light bg).
-       Dark: light red (readable on dark surfaces + dark-red chips). */
-    --new-danger-text: #f87171;
-    --new-ai-btn: #1d9bf0;
-    --new-promo: #aa0fa4;
+    --new-settings: #221a10;
+    --new-border: #2a2114;
+    --new-bgColor: #17120b;
+    --new-bgColorInner: #1f1810;
+    --studio-bg: #120e08;
+    --studio-border: #2a2114;
+    --new-sep: #3a2f1d;
+    --new-bgLineColor: #241d12;
+    --new-textItemFocused: #2a2114;
+    --new-textItemBlur: #9c8c75;
+    --new-boxFocused: #f0c468;
+    --new-textColor: 244 237 225;
+    --new-blockSeparator: #241d12;
+    --new-btn-simple: #2e2415;
+    --new-btn-text: #f4ede1;
+    /* Primary button: mid-brass so the light btn text stays readable (bold label). */
+    --new-btn-primary: #b5812a;
+    /* Accent text on subtle brass chips over dark — bright brass, high contrast. */
+    --new-btn-primary-accent: #e6b655;
+    /* Danger text on dark surfaces (warm red-orange). */
+    --new-danger-text: #e0906f;
+    --new-ai-btn: #e6b655;
+    --new-promo: #c084fc;
     --new-badge: #d6006e;
     --new-priority-high: #f97066;
     --new-priority-medium: #ffac30;
-    --new-priority-low: #1d9bf0;
-    --new-gray: #8c8c8c;
-    --new-input-text: #64748b;
+    --new-priority-low: #e6b655;
+    --new-gray: #9c8c75;
+    --new-input-text: #9c8c75;
     --new-modal-custom: #000000;
-    --new-box-hover: #201f1f;
-    --new-table-border: #2b2b2b;
-    --new-table-header: #1e1d1d;
-    --new-table-text: #9c9c9c;
-    --new-table-text-focused: #1d9bf0;
-    /* Semantic up/down metric colors — vibrant on dark surfaces (pass AA on dark). */
-    --positive: #32d583;
-    --negative: #f97066;
-    --heading-accent: #4f9fe8;
-    --heading-h1: #b3bdd0;
-    --new-small-strips: #191818;
-    --new-big-strips: #161515;
-    --new-col-color: #2c2b2b;
-    --new-menu-dots: #696868;
-    --new-menu-hover: #fff;
+    --new-box-hover: #241d12;
+    --new-table-border: #2a2114;
+    --new-table-header: #1f1810;
+    --new-table-text: #c7b7a0;
+    --new-table-text-focused: #e6b655;
+    /* Semantic up/down metric colors — emerald/warm-red, AA on dark. */
+    --positive: #6fcf97;
+    --negative: #e0906f;
+    --heading-accent: #e6b655;
+    --heading-h1: #c7b7a0;
+    --new-small-strips: #1a140d;
+    --new-big-strips: #17120b;
+    --new-col-color: #241d12;
+    --new-menu-dots: #9c8c75;
+    --new-menu-hover: #f4ede1;
     --menu-shadow: 0 8px 30px 0 rgba(0, 0, 0, 0.5);
-    --popup-color: rgba(65, 64, 66, 0.3);
+    --popup-color: rgba(42, 33, 20, 0.35);
     --border-preview: transparent;
     --preview-box-shadow: none;
     --linkedin-border: #2e3438;
@@ -65,66 +70,62 @@
     --youtube-svg-border: #A0A0A0;
   }
   .light {
-    --new-back-drop: #1a2744;
-    --new-settings: #eceef1;
-    --new-sep: #d5d9dd;
-    --new-border: #eaecee;
-    --new-bgColor: #f0f2f4;
-    --new-bgColorInner: #ffffff;
-    --studio-bg: #d4e0f0;
-    --studio-border: #aebdd4;
-    --new-bgLineColor: #d6deea;
-    --new-textItemFocused: #1f47a8;
-    --new-textItemBlur: #63676c;
-    --new-boxFocused: #e3ecfb;
-    --new-textColor: 14 14 14;
-    --new-blockSeparator: #f2f2f4;
-    --new-btn-simple: #eceef1;
-    --new-btn-text: #0e0e0e;
-    --new-btn-primary: #2b5cd3;
-    /* Accessible accent text for subtle btnPrimary/15 chips in light mode: darker blue →
-       ~5.7:1 on the light tinted chip bg (plain btnPrimary is ~4.2:1 there). */
-    --new-btn-primary-accent: #1e47b8;
-    /* Light: deep red — passes on the page bg, white cards, AND the light-pink bg-red-900/20
-       danger chips (a lighter red would fail on those). */
-    --new-danger-text: #a01212;
-    --new-ai-btn: #1d9bf0;
-    --new-promo: #aa0fa4;
+    --new-back-drop: #2a2114;
+    --new-settings: #f3ece0;
+    --new-sep: #e3dac8;
+    --new-border: #eae0cf;
+    --new-bgColor: #efe8da;
+    --new-bgColorInner: #faf6ee;
+    --studio-bg: #f3ece0;
+    --studio-border: #d8ccb4;
+    --new-bgLineColor: #e3dac8;
+    --new-textItemFocused: #8a5e14;
+    --new-textItemBlur: #70634a;
+    --new-boxFocused: #f3e7cf;
+    --new-textColor: 42 33 20;
+    --new-blockSeparator: #f3ece0;
+    --new-btn-simple: #f3ece0;
+    --new-btn-text: #2a2114;
+    /* Light primary button: lighter brass so dark btn text reads (QAI CTA pattern). */
+    --new-btn-primary: #c89440;
+    /* Accent text on brass chips over cream — deep brass, AA. */
+    --new-btn-primary-accent: #8a5e14;
+    --new-danger-text: #a14e2c;
+    --new-ai-btn: #b5812a;
+    --new-promo: #9333ea;
     --new-badge: #d6006e;
     --new-priority-high: #f97066;
     --new-priority-medium: #ffac30;
-    --new-priority-low: #1d9bf0;
-    --new-gray: #8c8c8c;
-    --new-input-text: #64748b;
+    --new-priority-low: #c89440;
+    --new-gray: #70634a;
+    --new-input-text: #70634a;
     --new-modal-custom: transparent;
-    --new-box-hover: #f4f6f8;
-    --new-table-border: #e7e9eb;
-    --new-table-header: #f5f7f9;
-    --new-table-text: #595d63;
-    --new-table-text-focused: #0e6ba8;
-    /* Semantic up/down metric colors — darkened for AA as text on light surfaces
-       (green-800 / red-700). green-800 is needed (not green-700) so positive text on a
-       `bg-(--positive)/10` chip still clears 4.5:1 (green-700 measured 4.39:1 there). */
-    --positive: #166534;
+    --new-box-hover: #f3ece0;
+    --new-table-border: #eae0cf;
+    --new-table-header: #f6f1e7;
+    --new-table-text: #6b5c45;
+    --new-table-text-focused: #8a5e14;
+    /* Semantic up/down — AA as text on cream. */
+    --positive: #176b3c;
     --negative: #b91c1c;
-    --heading-accent: #2f53a8;
+    --heading-accent: #8a5e14;
     --heading-h1: var(--new-btn-primary);
-    --new-small-strips: #191818;
-    --new-big-strips: #f5f7f9;
-    --new-col-color: #eff1f3;
-    --new-menu-dots: #696868;
-    --new-menu-hover: #000;
-    --menu-shadow: -22px 83px 24px 0 rgba(55, 52, 75, 0),
-      -14px 53px 22px 0 rgba(55, 52, 75, 0.01),
-      -8px 30px 19px 0 rgba(55, 52, 75, 0.05),
-      -3px 13px 14px 0 rgba(55, 52, 75, 0.09),
-      -1px 3px 8px 0 rgba(55, 52, 75, 0.1);
-    --popup-color: rgba(55, 37, 97, 0.2);
-    --border-preview: #f1f0f3;
-    --preview-box-shadow: 0 386px 108px 0 rgba(38, 32, 64, 0),
-      0 247px 99px 0 rgba(38, 32, 64, 0.01),
-      0 139px 83px 0 rgba(38, 32, 64, 0.03),
-      0 62px 62px 0 rgba(38, 32, 64, 0.04), 0 15px 34px 0 rgba(38, 32, 64, 0.05);
+    --new-small-strips: #e3dac8;
+    --new-big-strips: #f6f1e7;
+    --new-col-color: #f3ece0;
+    --new-menu-dots: #70634a;
+    --new-menu-hover: #2a2114;
+    --menu-shadow: -22px 83px 24px 0 rgba(42, 33, 20, 0),
+      -14px 53px 22px 0 rgba(42, 33, 20, 0.01),
+      -8px 30px 19px 0 rgba(42, 33, 20, 0.05),
+      -3px 13px 14px 0 rgba(42, 33, 20, 0.09),
+      -1px 3px 8px 0 rgba(42, 33, 20, 0.1);
+    --popup-color: rgba(42, 33, 20, 0.2);
+    --border-preview: #eae0cf;
+    --preview-box-shadow: 0 386px 108px 0 rgba(42, 33, 20, 0),
+      0 247px 99px 0 rgba(42, 33, 20, 0.01),
+      0 139px 83px 0 rgba(42, 33, 20, 0.03),
+      0 62px 62px 0 rgba(42, 33, 20, 0.04), 0 15px 34px 0 rgba(42, 33, 20, 0.05);
     --linkedin-border: #e9e5df;
     --linkedin-bg: #fff;
     --linkedin-text: #707070;
@@ -141,15 +142,15 @@
 }
 
 :root {
-  --chart-1: #2b5cd3;
-  --chart-2: #32d583;
-  --chart-3: #1d9bf0;
-  --chart-4: #f97066;
-  --chart-5: #ffac30;
-  --chart-6: #8b90ff;
-  --chart-7: #1d9bf0;
-  --chart-8: #e4b895;
-  --chart-muted: #71767b;
-  --positive: #32d583;
-  --negative: #f97066;
+  --chart-1: #e6b655;
+  --chart-2: #6fcf97;
+  --chart-3: #c89440;
+  --chart-4: #e0906f;
+  --chart-5: #f0c674;
+  --chart-6: #b5812a;
+  --chart-7: #9c8c75;
+  --chart-8: #c7b7a0;
+  --chart-muted: #7a6c52;
+  --positive: #6fcf97;
+  --negative: #e0906f;
 }
