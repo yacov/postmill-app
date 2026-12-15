@@ -108,7 +108,19 @@ export function useAiDesignerSocket(
 
     connectErrorNotifiedRef.current = false;
 
-    const socket = io(`${backendUrl}/ai-designer`, {
+    // backendUrl is the REST base and may carry a path prefix (self-host sets
+    // NEXT_PUBLIC_BACKEND_URL to <origin>/api). The Socket.IO namespace must be
+    // origin-relative — otherwise the client joins "/api/ai-designer" while the
+    // gateway registers "/ai-designer" (namespace mismatch → session stuck
+    // "Connecting…"). Strip the path to the origin for the socket URL.
+    const socketOrigin = (() => {
+      try {
+        return new URL(backendUrl).origin;
+      } catch {
+        return backendUrl;
+      }
+    })();
+    const socket = io(`${socketOrigin}/ai-designer`, {
       withCredentials: true,
       // Polling-first with silent auto-upgrade to WebSocket (socket.io default order).
       // WS-first surfaced a failed upgrade ("Invalid frame header") as a connect_error
