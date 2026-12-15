@@ -1329,7 +1329,27 @@ export class AIModelProvider {
 
             if (checkedOutput) {
               try {
-                const parsed = JSON.parse(checkedOutput);
+                // Some models (notably Claude) wrap structured output in a
+                // ```json fence (or add a line of prose) despite the system
+                // instruction not to. Strip that before parsing so valid-but-
+                // fenced JSON doesn't fail generateObject (AI Designer / generator).
+                let jsonText = checkedOutput.trim();
+                const fence = jsonText.match(
+                  /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i
+                );
+                if (fence) {
+                  jsonText = fence[1].trim();
+                } else {
+                  const start = jsonText.search(/[{[]/);
+                  const end = Math.max(
+                    jsonText.lastIndexOf('}'),
+                    jsonText.lastIndexOf(']')
+                  );
+                  if (start !== -1 && end > start) {
+                    jsonText = jsonText.slice(start, end + 1);
+                  }
+                }
+                const parsed = JSON.parse(jsonText);
                 if (_schema && typeof _schema.parse === 'function') {
                   return _schema.parse(parsed) as T;
                 }
