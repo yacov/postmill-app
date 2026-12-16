@@ -8,6 +8,7 @@ import { AnalyticsAgentBuilder } from '@postmill-ai/nestjs-libraries/chat/agents
 import { OpsAgentBuilder } from '@postmill-ai/nestjs-libraries/chat/agents/ops.agent';
 import { ContentPipelineModule } from '@postmill-ai/nestjs-libraries/chat/content-pipeline/content-pipeline.module';
 import { CommsConfirmationGate } from '@postmill-ai/nestjs-libraries/chat/tools/comms-confirmation.gate';
+import { LiBacklogService } from '@postmill-ai/nestjs-libraries/chat/li-backlog.service';
 
 @Global()
 @Module({
@@ -20,6 +21,7 @@ import { CommsConfirmationGate } from '@postmill-ai/nestjs-libraries/chat/tools/
     AnalyticsAgentBuilder,
     OpsAgentBuilder,
     CommsConfirmationGate,
+    LiBacklogService,
     ...toolList,
   ],
   get exports() {

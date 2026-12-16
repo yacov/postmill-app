@@ -37,6 +37,9 @@ import { RagSearchTool } from '@postmill-ai/nestjs-libraries/chat/tools/rag.sear
 import { BrandMemorySearchTool } from '@postmill-ai/nestjs-libraries/chat/tools/brand.memory.search.tool';
 import { BrandProfileTool } from '@postmill-ai/nestjs-libraries/chat/tools/brand.profile.tool';
 import { BrandMemoryReindexTool } from '@postmill-ai/nestjs-libraries/chat/tools/brand.memory.reindex.tool';
+import { BacklogIdeasTool } from '@postmill-ai/nestjs-libraries/chat/tools/backlog.ideas.tool';
+import { BacklogAddTool } from '@postmill-ai/nestjs-libraries/chat/tools/backlog.add.tool';
+import { BacklogMarkTool } from '@postmill-ai/nestjs-libraries/chat/tools/backlog.mark.tool';
 
 export const toolList = [
   // Existing tools
@@ -82,6 +85,11 @@ export const toolList = [
   BrandMemorySearchTool,
   BrandProfileTool,
   BrandMemoryReindexTool,
+
+  // Idea backlog (li_backlog — stateful idea queue, kept out of RAG)
+  BacklogIdeasTool,
+  BacklogAddTool,
+  BacklogMarkTool,
 
   // Phase 1: posts/calendar
   PostsListTool,
