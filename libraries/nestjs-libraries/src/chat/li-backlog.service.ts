@@ -127,7 +127,7 @@ export class LiBacklogService {
   async markIdea(
     person: string,
     id: string,
-    status: 'drafted' | 'rejected',
+    status: 'drafted' | 'discarded',
   ): Promise<{ id: string; status: string }> {
     const enc = encodeURIComponent;
     const rows: any[] = await this._req(

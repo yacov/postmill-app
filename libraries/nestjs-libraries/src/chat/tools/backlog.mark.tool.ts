@@ -15,12 +15,12 @@ export class BacklogMarkTool implements AgentToolInterface {
     return createTool({
       id: 'backlogMark',
       description:
-        "Mark a backlog idea as 'drafted' (once it has been turned into a post draft) or 'rejected' (when it will not be used). This removes it from the open idea pool so it is not proposed again. Pass the idea id from backlogIdeas.",
+        "Mark a backlog idea as 'drafted' (once it has been turned into a post draft) or 'discarded' (when it will not be used). This removes it from the open idea pool so it is not proposed again. Pass the idea id from backlogIdeas.",
       inputSchema: z.object({
         id: z.string().describe('The backlog idea id (from backlogIdeas)'),
         status: z
-          .enum(['drafted', 'rejected'])
-          .describe("'drafted' when it became a post, 'rejected' when discarded"),
+          .enum(['drafted', 'discarded'])
+          .describe("'drafted' when it became a post, 'discarded' when the idea is dropped"),
       }),
       outputSchema: z.object({
         id: z.string(),
