@@ -51,7 +51,18 @@ export const EditorCopilotBridge: FC<{
     name: 'getPostContent',
     description:
       "Read the content the user is CURRENTLY editing in the open post editor — the live draft, including unsaved changes. Call this FIRST whenever the user refers to 'this post', 'the current post', 'the draft', 'the open post' or 'my post' before you review, rewrite, reformat or comment on it. Never ask the user to paste a post that is already open in the editor. Returns one entry per post in the thread (index + content).",
-    parameters: [],
+    // NOTE: a parameter is required even though reading the draft needs no input.
+    // A zero-parameter CopilotKit action streams empty tool-call arguments (""),
+    // and the backend does JSON.parse("") on them -> "Unexpected end of JSON input"
+    // aborts the whole agent run. A required string keeps the arguments non-empty.
+    parameters: [
+      {
+        name: 'purpose',
+        type: 'string',
+        description:
+          'A short note on why you are reading the draft (e.g. "to check voice and pillars", "to reformat"). Always provide a non-empty value.',
+      },
+    ],
     handler: async () => ({
       posts: items.map((p, index) => ({ index, content: p.content })),
     }),
