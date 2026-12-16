@@ -251,6 +251,9 @@ describe('LoadToolsService', () => {
         generateTitle: true,
         workingMemory: {
           enabled: true,
+          // Thread-scoped so composer/studio chats don't bleed working memory
+          // across sessions (Mastra default 'resource' = shared).
+          scope: 'thread',
           schema: AgentState,
         },
       });

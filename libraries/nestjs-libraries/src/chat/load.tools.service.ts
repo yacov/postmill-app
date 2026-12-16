@@ -291,6 +291,7 @@ ${brandVoice}${currentView}${surface}
       Routing rules:
         - If the request mixes domains, break it into steps and delegate each step to the right specialist.
         - For idea-backlog requests ("what should I post about?", "show my ideas", "add this idea"), route to content — it owns the backlog (ops and analytics can only list open ideas to ground their own work).
+        - The user is often editing a post in the composer. When they refer to "this post", "the current post", "the draft", "the open post" or "my post", and a getPostContent action is available, call getPostContent YOURSELF FIRST to read the live editor content (including unsaved edits), then include that exact draft text in the prompt you send to the specialist. Never ask the user to paste a post that is already open in the editor.
         - agent-* specialist tools require a plain-text "prompt" argument describing the full task — always provide it, and never pass provider/operation/model/input fields to agent-* tools (those belong to the specialist's own tools).
         - If any tool result contains an error, the action failed — say so plainly and retry or report. Never claim an action succeeded when its tool returned an error.
         - For scheduling or campaign actions, always confirm with the user when ui mode is true before calling ops tools.
@@ -335,6 +336,9 @@ ${brandVoice}${currentView}${surface}
             generateTitle: true,
             workingMemory: {
               enabled: true,
+              // Thread-scoped so composer/studio chats don't bleed working
+              // memory across sessions (Mastra default 'resource' = shared).
+              scope: 'thread',
               schema: AgentState,
             },
           },
@@ -367,7 +371,12 @@ ${brandVoice}${currentView}${surface}
       // streamed (vNext) path the studio uses; a per-call `delegation` still wins.
       defaultOptions: {
         delegation: {
-          onDelegationStart: ({ primitiveId, iteration }) => {
+          onDelegationStart: ({
+            primitiveId,
+            iteration,
+            prompt,
+            requestContext,
+          }: any) => {
             this._logger.log(
               `delegation → ${primitiveId} (iteration ${iteration})`,
             );
@@ -377,6 +386,14 @@ ${brandVoice}${currentView}${surface}
                 rejectionReason:
                   'Delegation budget reached — answer the user from what the specialists have already returned instead of delegating again.',
               };
+            }
+            // Carry the current-view (the draft the user is editing, forwarded
+            // by @ag-ui/mastra as readables) down to the specialist — only the
+            // supervisor's instructions get it via _currentViewPreamble, so
+            // without this a "review my post" delegation loses the draft.
+            const view = this._currentViewPreamble(requestContext);
+            if (view && typeof prompt === 'string') {
+              return { proceed: true, modifiedPrompt: `${prompt}\n${view}` };
             }
             return { proceed: true };
           },
@@ -388,6 +405,9 @@ ${brandVoice}${currentView}${surface}
           generateTitle: true,
           workingMemory: {
             enabled: true,
+            // Thread-scoped so composer/studio chats don't bleed working
+            // memory across sessions (Mastra default 'resource' = shared).
+            scope: 'thread',
             schema: AgentState,
           },
         },

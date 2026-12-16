@@ -43,6 +43,20 @@ export const EditorCopilotBridge: FC<{
     },
   });
 
+  // Read channel for the LIVE editor draft. CopilotKit `useCopilotReadable`
+  // values are NOT forwarded to the Mastra agent on this runtime, but actions
+  // ARE — so the agent reads the current (unsaved) draft by CALLING this,
+  // instead of asking the user to paste it.
+  useCopilotAction({
+    name: 'getPostContent',
+    description:
+      "Read the content the user is CURRENTLY editing in the open post editor — the live draft, including unsaved changes. Call this FIRST whenever the user refers to 'this post', 'the current post', 'the draft', 'the open post' or 'my post' before you review, rewrite, reformat or comment on it. Never ask the user to paste a post that is already open in the editor. Returns one entry per post in the thread (index + content).",
+    parameters: [],
+    handler: async () => ({
+      posts: items.map((p, index) => ({ index, content: p.content })),
+    }),
+  });
+
   return null;
 };
 
