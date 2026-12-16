@@ -93,7 +93,7 @@ export const toolList = [
   BacklogAddTool,
   BacklogMarkTool,
 
-  // Grounding banks (case_bank + pov_bank — approved, anonymized, read-only)
+  // Grounding banks: case_bank + pov_bank (approved / anonymized / read-only)
   CaseBankSearchTool,
   PovSearchTool,
 
