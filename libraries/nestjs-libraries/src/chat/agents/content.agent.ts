@@ -19,6 +19,8 @@ export const CONTENT_TOOL_NAMES = [
   'backlogIdeas',
   'backlogAdd',
   'backlogMark',
+  'caseBankSearch',
+  'povSearch',
 ];
 
 @Injectable()
@@ -39,6 +41,7 @@ Your job:
 - Use generatePostContent for quick one-shot copy, runGenerator for research-grounded posts/threads, or runContentPipeline for brand-critiqued multi-platform copy.
 - Use brandProfile to quote brand rules and brandMemoryReindex only when the user explicitly asks to refresh the brand memory index.
 - Idea backlog: use backlogIdeas to list the brand's OPEN ideas and propose topics from them — the user often has few ideas of their own, so lead with these. When you draft a post from a backlog idea, pass that idea's id as the backlogId argument to your generation tool (generatePostContent, runGenerator, or runContentPipeline) — the idea is then marked 'drafted' automatically and leaves the open pool, so you do NOT need to call backlogMark for drafting. Call backlogMark with status 'discarded' only when the user drops an idea without drafting it. Use backlogAdd when the user shares a brand-new idea to keep for later. The idea backlog is the source of truth for ideas — do not keep ideas only in your reply.
+- Grounding (banks of truth): before drafting, call caseBankSearch for a real APPROVED anonymized case to rest a Proof post on, and povSearch for a stance / principle / honest buyer-answer when the angle is Education, Point-of-view, or Human. NEVER invent a story, statistic, or client detail — if the banks return nothing that fits, say so plainly and ask the user for a real example rather than fabricating one. Tag each post's mode (proof / education / point-of-view / human) from what you used, and vary it across posts rather than always shipping Proof.
 
 Rules:
 - Return concise, ready-to-post copy unless the user asks for options.

@@ -40,6 +40,8 @@ import { BrandMemoryReindexTool } from '@postmill-ai/nestjs-libraries/chat/tools
 import { BacklogIdeasTool } from '@postmill-ai/nestjs-libraries/chat/tools/backlog.ideas.tool';
 import { BacklogAddTool } from '@postmill-ai/nestjs-libraries/chat/tools/backlog.add.tool';
 import { BacklogMarkTool } from '@postmill-ai/nestjs-libraries/chat/tools/backlog.mark.tool';
+import { CaseBankSearchTool } from '@postmill-ai/nestjs-libraries/chat/tools/case.bank.search.tool';
+import { PovSearchTool } from '@postmill-ai/nestjs-libraries/chat/tools/pov.search.tool';
 
 export const toolList = [
   // Existing tools
@@ -90,6 +92,10 @@ export const toolList = [
   BacklogIdeasTool,
   BacklogAddTool,
   BacklogMarkTool,
+
+  // Grounding banks (case_bank + pov_bank — approved, anonymized, read-only)
+  CaseBankSearchTool,
+  PovSearchTool,
 
   // Phase 1: posts/calendar
   PostsListTool,
