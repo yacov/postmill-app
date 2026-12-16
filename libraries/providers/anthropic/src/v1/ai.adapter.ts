@@ -102,8 +102,19 @@ export class AnthropicAdapter implements AIProviderAdapter {
     }
   }
 
+  // @note @ai-sdk/anthropic v3 returns a LanguageModelV3 (specificationVersion
+  // 'v3'), which ai@6 runs natively. The old v2-spec model made ai@6 wrap it in
+  // "v2 compatibility mode", whose tool-call streaming dropped arguments (empty
+  // args → a downstream JSON.parse('') → aborted agent runs: the composer
+  // "tool_use ids must be unique" / "Unexpected end of JSON input" failures).
+  // The budget proxy (ai-model.provider) preserves the model's
+  // specificationVersion, so the live model stays v3. Cast through unknown to
+  // satisfy the v2-typed adapter interface (the kernel + other adapters are
+  // still on provider-v5) — same pattern the bedrock adapter uses for its v1 model.
   createLanguageModel(creds: Record<string, string>, modelId: string, _opts?: AIModelOptions): LanguageModelV2 {
-    return createAnthropic({ apiKey: creds.apiKey }).languageModel(modelId);
+    return createAnthropic({ apiKey: creds.apiKey }).languageModel(
+      modelId,
+    ) as unknown as LanguageModelV2;
   }
 
   createLangchainModel(creds: Record<string, string>, modelId: string, opts?: AIModelOptions): BaseChatModel {
