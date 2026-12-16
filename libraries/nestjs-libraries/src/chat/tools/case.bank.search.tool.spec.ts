@@ -8,12 +8,23 @@ import { executeTool, makeOrganization, makeUser } from './__tests__/tool-test.h
 const org = makeOrganization();
 const user = makeUser();
 
+// Mocks mirror the real service's output shape: every nullable key present, since the tools'
+// outputSchema validates (and drops) non-conforming rows.
+const CASE_ROW = {
+  id: 'c1', title: null, experience: 'caught a drift bug', concrete_detail: null, archetype: null,
+  outcome_type: null, outcome_metric: null, pillar: null, vertical: null, network_fit: [], tone_fit: null, mode: 'proof',
+};
+const POV_ROW = {
+  id: 'p1', kind: null, statement: 'automate a stable process', reasoning: null, mode: 'education',
+  pillar: null, vertical: null, network_fit: [], tone_fit: null,
+};
+
 function makeService(overrides = {}) {
   return {
     isConfigured: vi.fn().mockReturnValue(true),
     scopeForOrg: vi.fn().mockResolvedValue(['yakov', 'qai']),
-    searchCases: vi.fn().mockResolvedValue([{ id: 'c1', experience: 'caught a drift bug', mode: 'proof' }]),
-    searchPov: vi.fn().mockResolvedValue([{ id: 'p1', statement: 'automate a stable process', mode: 'education' }]),
+    searchCases: vi.fn().mockResolvedValue([CASE_ROW]),
+    searchPov: vi.fn().mockResolvedValue([POV_ROW]),
     ...overrides,
   };
 }
