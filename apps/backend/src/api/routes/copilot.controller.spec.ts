@@ -95,15 +95,12 @@ vi.mock('@mastra/core/di', () => ({
 }));
 
 import { CopilotController } from './copilot.controller';
-import {
-  copilotRuntimeNodeHttpEndpoint,
-  copilotRuntimeNestEndpoint,
-} from '@copilotkit/runtime';
+import { copilotRuntimeNestEndpoint } from '@copilotkit/runtime';
 import { MastraService } from '@postmill-ai/nestjs-libraries/chat/mastra.service';
+import { MastraAgent } from '@ag-ui/mastra';
 import { AIModelProvider } from '@postmill-ai/nestjs-libraries/ai/ai-model.provider';
 import { FeatureFlagsService } from '@postmill-ai/nestjs-libraries/feature-flags';
 import { RequestContext } from '@mastra/core/di';
-import { BudgetExceeded, GuardrailViolation } from '@postmill-ai/nestjs-libraries/ai/governance/errors';
 
 describe('CopilotController', () => {
   let controller: CopilotController;
@@ -142,64 +139,75 @@ describe('CopilotController', () => {
       });
     const mkRes = () => ({ status: vi.fn().mockReturnThis(), json: vi.fn() }) as any;
 
-    // Sentry POSTMILL-APP-D: @copilotkit/runtime ≥1.69 never calls a service
-    // adapter's process(); an agents-less runtime auto-builds a BuiltInAgent from
-    // the adapter and throws CopilotApiDiscoveryError (unhandled) when the adapter
-    // can't name its model — every LangChainAdapter provider. The route must pass
-    // an explicit default agent on the org's governed model and no adapter at all.
-    it('builds the runtime with a BuiltInAgent on the governed agent model and no service adapter', async () => {
+    // The composer assistant runs the SAME Mastra brain as /agent (brand voice +
+    // RAG + content pipeline) under the `default` agent key — not a bare
+    // BuiltInAgent — so it is grounded and survives multi-tool turns.
+    it('mounts the Mastra agents under `default` with no BuiltInAgent / service adapter', async () => {
       configured();
       const org = { id: 'org-chat-1' } as any;
+      const user = { id: 'user-chat-1' } as any;
 
-      await controller.chatAgent({ body: {}, headers: {} } as any, mkRes(), org);
+      await controller.chatAgent({ body: {}, headers: {} } as any, mkRes(), org, user);
 
       expect(mockResolveConfigForScope).toHaveBeenCalledWith('agent', 'org-chat-1');
-      expect(mockGovernedLanguageModel).toHaveBeenCalledWith('agent', 'org-chat-1');
-      expect(mockBuiltInAgentCtor).toHaveBeenCalledWith({ model: mockLanguageModel });
+      // The Mastra agent owns its model + governance; no bare BuiltInAgent and no
+      // controller-level governedLanguageModel.
+      expect(mockBuiltInAgentCtor).not.toHaveBeenCalled();
+      expect(mockGovernedLanguageModel).not.toHaveBeenCalled();
       const runtimeOpts = mockRuntimeCtor.mock.calls[0][0];
       expect(Object.keys(runtimeOpts.agents)).toEqual(['default']);
-      expect(runtimeOpts.agents.default).toMatchObject({ model: mockLanguageModel });
-      const endpointOpts = (copilotRuntimeNodeHttpEndpoint as any).mock.calls[0][0];
+      const endpointOpts = (copilotRuntimeNestEndpoint as any).mock.calls[0][0];
       expect(endpointOpts).not.toHaveProperty('serviceAdapter');
       expect(endpointOpts.endpoint).toBe('/copilot/chat');
+    });
+
+    it('sets READ access in the Mastra requestContext (never user/write)', async () => {
+      configured();
+      const setSpy = vi.spyOn(RequestContext.prototype, 'set');
+
+      await controller.chatAgent(
+        { body: {}, headers: {} } as any,
+        mkRes(),
+        { id: 'org-chat-ctx' } as any,
+        { id: 'user-chat-ctx' } as any,
+      );
+
+      const accessCall = setSpy.mock.calls.find((c) => c[0] === 'access');
+      expect(accessCall?.[1]).toBe(JSON.stringify({ mode: 'read' }));
+      const keys = setSpy.mock.calls.map((c) => c[0]).sort();
+      expect(keys).toEqual(['access', 'organization', 'ui', 'user']);
+      setSpy.mockRestore();
     });
 
     it('rejects 422 without constructing a runtime when AI is unconfigured', async () => {
       mockResolveConfigForScope.mockResolvedValue(null);
 
-      const callsBefore = (copilotRuntimeNodeHttpEndpoint as any).mock.calls.length;
-      await expect(controller.chatAgent({ body: {}, headers: {} } as any, mkRes())).rejects.toMatchObject({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-      });
-      expect((copilotRuntimeNodeHttpEndpoint as any).mock.calls.length).toBe(callsBefore);
+      const callsBefore = (copilotRuntimeNestEndpoint as any).mock.calls.length;
+      await expect(
+        controller.chatAgent(
+          { body: {}, headers: {} } as any,
+          mkRes(),
+          undefined as any,
+          undefined as any,
+        ),
+      ).rejects.toMatchObject({ status: HttpStatus.UNPROCESSABLE_ENTITY });
+      expect((copilotRuntimeNestEndpoint as any).mock.calls.length).toBe(callsBefore);
       expect(mockGovernedLanguageModel).not.toHaveBeenCalled();
     });
 
-    it('maps a budget refusal from the governed model to 429', async () => {
+    it('answers 500 (no throw) for an unexpected failure', async () => {
       configured();
-      mockGovernedLanguageModel.mockRejectedValue(new BudgetExceeded('Budget exceeded', 'agent', 'org-chat-1'));
-
-      await expect(controller.chatAgent({ body: {}, headers: {} } as any, mkRes(), { id: 'org-chat-1' } as any)).rejects.toMatchObject({
-        status: HttpStatus.TOO_MANY_REQUESTS,
+      (MastraAgent.getLocalAgents as any).mockImplementationOnce(() => {
+        throw new Error('boom');
       });
-      expect(copilotRuntimeNodeHttpEndpoint).not.toHaveBeenCalled();
-    });
-
-    it('maps a guardrail violation to 422', async () => {
-      configured();
-      mockGovernedLanguageModel.mockRejectedValue(new GuardrailViolation('blocked', 'pii', 'block'));
-
-      await expect(controller.chatAgent({ body: {}, headers: {} } as any, mkRes(), { id: 'org-chat-1' } as any)).rejects.toMatchObject({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-      });
-    });
-
-    it('answers 500 (no throw) for an unexpected provider failure', async () => {
-      configured();
-      mockGovernedLanguageModel.mockRejectedValue(new Error('boom'));
       const res = mkRes();
 
-      await controller.chatAgent({ body: {}, headers: {} } as any, res, { id: 'org-chat-1' } as any);
+      await controller.chatAgent(
+        { body: {}, headers: {} } as any,
+        res,
+        { id: 'org-chat-1' } as any,
+        { id: 'user-chat-1' } as any,
+      );
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
       expect(res.json).toHaveBeenCalledWith({ error: 'AI configuration not available' });

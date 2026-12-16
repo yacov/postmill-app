@@ -12,10 +12,8 @@ import {
 } from '@nestjs/common';
 import {
   CopilotRuntime,
-  copilotRuntimeNodeHttpEndpoint,
   copilotRuntimeNestEndpoint,
 } from '@copilotkit/runtime';
-import { BuiltInAgent } from '@copilotkit/runtime/v2';
 import { GetOrgFromRequest } from '@postmill-ai/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@postmill-ai/nestjs-libraries/user/user.from.request';
 import { Organization, User } from '@prisma/client';
@@ -81,22 +79,6 @@ export class CopilotController {
     };
   }
 
-  /**
-   * The model behind `/copilot/chat`. Since @copilotkit/runtime 1.69 the
-   * single-route transport never calls a service adapter's `process()` — it
-   * runs an agent, so a runtime without `agents` auto-builds one from the
-   * adapter and throws `CopilotApiDiscoveryError` when the adapter cannot
-   * name its model (Sentry POSTMILL-APP-D: every LangChainAdapter provider).
-   * Passing an explicit BuiltInAgent on the org's governed model sidesteps
-   * the adapter zoo entirely and restores the gates the old `process()` proxy
-   * used to apply: budget check + usage recording (`languageModel`) and prompt
-   * guardrails + telemetry (`governedLanguageModel`).
-   */
-  private async _chatModel(orgId?: string) {
-    await this._assertAgentConfigured(orgId);
-    return this._aiModelProvider.governedLanguageModel('agent', orgId);
-  }
-
   private async _assertAgentConfigured(orgId?: string) {
     const resolved = await this._aiModelProvider.resolveConfigForScope('agent', orgId);
     if (!resolved) {
@@ -120,23 +102,56 @@ export class CopilotController {
     Logger.warn(`AI configuration not available, ${surface} will not work: ${(err as Error)?.message}`);
   }
 
+  // The in-composer "Your Assistant" runs the SAME drafting brain as the /studio
+  // sidebar (the Mastra supervisor + specialists: brand voice + RAG/knowledge +
+  // content pipeline + page context) instead of a bare BuiltInAgent. Two wins:
+  //  1. Grounding — composer help now sees brand style, the knowledge base, and
+  //     the current draft, instead of being a generic brand-blind model.
+  //  2. Robustness — the BuiltInAgent + Anthropic v2-compat path duplicated
+  //     `tool_use` ids on multi-tool turns and Anthropic 400'd the stream (the
+  //     "goes silent" bug). The Mastra path has the egress tool-output repair
+  //     and correct id assembly, so multi-tool turns complete.
+  // Access is `read`: the assistant can read the draft/schedule and rewrite via
+  // the composer's own frontend actions, but CANNOT schedule/delete/publish —
+  // those stay with the composer's manual controls (write tools are `requireWrite`
+  // -gated), so automated and manual scheduling never collide. It can read the
+  // schedule and SUGGEST a slot, asking the user to confirm.
   @Post('/chat')
   @CheckPolicies([AuthorizationActions.Create, Sections.MCP])
   async chatAgent(
     @Req() req: Request,
     @Res() res: Response,
-    @GetOrgFromRequest() organization?: Organization,
+    @GetOrgFromRequest() organization: Organization,
+    @GetUserFromRequest() user: User,
   ) {
     if (this._featureFlagsService.isDisabled('agent')) {
       return res.status(422).json({ error: 'AI agent is disabled' });
     }
 
     try {
-      const model = await this._chatModel(organization?.id);
-      const copilotRuntimeHandler = copilotRuntimeNodeHttpEndpoint({
+      await this._assertAgentConfigured(organization?.id);
+      const mastra = await this._mastraService.mastra();
+
+      const requestContext = new RequestContext<AgentRequestContext>();
+      requestContext.set('organization', JSON.stringify(organization));
+      requestContext.set('user', JSON.stringify({ id: user?.id }));
+      requestContext.set('ui', 'true');
+      requestContext.set('access', JSON.stringify({ mode: 'read' }));
+
+      const localAgents = MastraAgent.getLocalAgents({
+        resourceId: organization.id,
+        mastra,
+        requestContext: requestContext as any,
+      });
+      // The composer's CopilotKit provider targets the default agent (it sets no
+      // `agent` prop), so expose the supervisor under `default`.
+      const supervisor =
+        (localAgents as any).postmill ?? Object.values(localAgents)[0];
+
+      const copilotRuntimeHandler = copilotRuntimeNestEndpoint({
         endpoint: '/copilot/chat',
         runtime: new CopilotRuntime({
-          agents: { default: new BuiltInAgent({ model }) } as any,
+          agents: { default: supervisor } as any,
         }),
       });
 

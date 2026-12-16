@@ -269,10 +269,12 @@ const INTENTIONALLY_UNGATED = new Set<string>([
   // Stateless AI guardrail check — returns moderation result, persists nothing.
   'AiModerateController.moderate',
 
-  // CopilotKit composer/sidebar LLM proxy (billing-, budget- and throttle-gated):
-  // server-side it only streams model output; any write the UI performs off the
-  // back of it goes through the normal RBAC-gated REST routes. (`/copilot/agent`,
-  // whose server-side tools DO write, carries @RequirePermission('posts','create').)
+  // CopilotKit composer "Your Assistant" — runs the Mastra agent in READ access
+  // (access.mode:'read'), so its server-side tools can read brand/RAG/draft and
+  // generate copy but CANNOT schedule/delete/publish (write tools are
+  // requireWrite-gated); any edit the UI applies goes through the composer's own
+  // frontend actions / RBAC-gated REST routes. (`/copilot/agent`, whose tools run
+  // in access.mode:'user' and DO write, carries @RequirePermission('posts','create').)
   'CopilotController.chatAgent',
 ]);
 
