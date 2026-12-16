@@ -6,6 +6,7 @@ import { AgentGraphService } from '@postmill-ai/nestjs-libraries/agent/agent.gra
 import { GeneratorDto } from '@postmill-ai/nestjs-libraries/dtos/generator/generator.dto';
 import { checkAuth } from '@postmill-ai/nestjs-libraries/chat/auth.context';
 import { RagService } from '@postmill-ai/nestjs-libraries/ai/governance/rag.service';
+import { LiBacklogService } from '@postmill-ai/nestjs-libraries/chat/li-backlog.service';
 import {
   parseOrg,
   requireRead,
@@ -17,6 +18,7 @@ export class RunGeneratorTool implements AgentToolInterface {
   constructor(
     private _agentGraphService: AgentGraphService,
     private _ragService: RagService,
+    private _backlog: LiBacklogService,
   ) {}
   name = 'runGenerator';
 
@@ -54,6 +56,12 @@ export class RunGeneratorTool implements AgentToolInterface {
         tone: z
           .enum(['personal', 'company'])
           .describe('Tone of voice: personal (1st person) or company (3rd person)'),
+        backlogId: z
+          .string()
+          .optional()
+          .describe(
+            "If this post is being drafted from a backlog idea, pass its id (from backlogIdeas); the idea is then marked 'drafted' automatically."
+          ),
       }),
       outputSchema: z.object({
         content: z
@@ -115,6 +123,11 @@ export class RunGeneratorTool implements AgentToolInterface {
         if (!items.length) {
           return { content: [] };
         }
+
+        // Deterministic lifecycle (R3): a backlog idea that produced a post
+        // leaves the open pool now (best-effort), rather than relying on the
+        // model to call backlogMark.
+        await this._backlog.markDraftedForOrg(org.id, inputData.backlogId);
 
         return {
           content: items.map((item: any) => item.content),

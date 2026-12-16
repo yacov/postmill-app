@@ -15,7 +15,7 @@ export class BacklogIdeasTool implements AgentToolInterface {
     return createTool({
       id: 'backlogIdeas',
       description:
-        "List the brand's OPEN content ideas (the idea backlog) so you can propose post topics to the user. The user often has few ideas of their own, so prefer proposing from here. Each idea has an id, hook, pillar, format and angle. Ideas already drafted or rejected are not returned.",
+        "List the brand's OPEN content ideas (the idea backlog) so you can propose post topics to the user. The user often has few ideas of their own, so prefer proposing from here. Each idea has an id, hook, pillar, format and angle. Ideas already drafted or discarded are not returned.",
       inputSchema: z.object({
         limit: z
           .number()

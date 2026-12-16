@@ -307,6 +307,26 @@ const ROUTING_CASES: RoutingCase[] = [
     expectedSpecialist: 'content',
     keywords: ['rag', 'search'],
   },
+  {
+    // Idea-bank read must land on a specialist that actually has the tool —
+    // the transcript regression where it routed to a blind specialist.
+    prompt: 'What ideas are in my backlog to post about?',
+    expectedToolId: 'backlogIdeas',
+    expectedSpecialist: 'content',
+    keywords: ['backlog', 'ideas'],
+  },
+  {
+    prompt: 'Add this to my idea backlog: a post about hail season',
+    expectedToolId: 'backlogAdd',
+    expectedSpecialist: 'content',
+    keywords: ['backlog', 'idea'],
+  },
+  {
+    prompt: 'Mark that backlog idea as discarded',
+    expectedToolId: 'backlogMark',
+    expectedSpecialist: 'content',
+    keywords: ['backlog', 'idea'],
+  },
 
   // Ops
   {

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Injectable } from '@nestjs/common';
 import { AiDefaultsService } from '@postmill-ai/nestjs-libraries/ai/defaults/ai-defaults.service';
 import { RagService } from '@postmill-ai/nestjs-libraries/ai/governance/rag.service';
+import { LiBacklogService } from '@postmill-ai/nestjs-libraries/chat/li-backlog.service';
 import {
   parseOrg,
   requireRead,
@@ -15,6 +16,7 @@ export class GenerateContentTool implements AgentToolInterface {
   constructor(
     private _aiDefaults: AiDefaultsService,
     private _ragService: RagService,
+    private _backlog: LiBacklogService,
   ) {}
   name = 'generatePostContent';
 
@@ -47,6 +49,12 @@ export class GenerateContentTool implements AgentToolInterface {
           .describe(
             'Model reasoning level: low (default) for fast/cheap output, high for deeper reasoning'
           ),
+        backlogId: z
+          .string()
+          .optional()
+          .describe(
+            "If this copy is being drafted from a backlog idea, pass its id (from backlogIdeas); the idea is then marked 'drafted' automatically."
+          ),
       }),
       outputSchema: z.object({
         content: z.string().describe('Generated post content text'),
@@ -70,6 +78,10 @@ export class GenerateContentTool implements AgentToolInterface {
           inputData.reasoning === 'high'
             ? await this._aiDefaults.highReasoningText(org.id, prompt)
             : await this._aiDefaults.lowReasoningText(org.id, prompt);
+        // Deterministic lifecycle (R3): a backlog idea that produced copy leaves
+        // the open pool now (best-effort), rather than relying on the model to
+        // call backlogMark.
+        await this._backlog.markDraftedForOrg(org.id, inputData.backlogId);
         return { content };
       },
     });

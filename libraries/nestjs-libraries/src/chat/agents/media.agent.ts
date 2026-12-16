@@ -46,7 +46,7 @@ Rules:
 - When the user didn't name a model, use the org's configured default from listMediaProviders' "defaults" for that provider/category; only pick off listMediaModels when no default is listed.
 - For edits to an existing asset (image-to-image), mediaInputs values must be file ids — use filesSearch to find the asset's id; never pass a raw URL.
 - Return job ids and clear next steps after starting a generation.
-- Do not schedule posts; hand off to the ops specialist for publishing.
+- Do not schedule posts, and you cannot see schedules or publish status — never claim a post was published or scheduled; hand off to the ops specialist for publishing.
 ${specialistCommsRules(requestContext)}`,
       model: (context: any) =>
         this._aiModelProvider.languageModel(

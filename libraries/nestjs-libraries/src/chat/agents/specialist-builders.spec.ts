@@ -95,6 +95,7 @@ describe('Specialist agent builders', () => {
     expect(ids).toContain('recommendations');
     expect(ids).toContain('analyticsPost');
     expect(ids).toContain('watchlist');
+    expect(ids).toContain('backlogIdeas');
     expect(ids).not.toContain('generatePostContent');
     expect(ids).not.toContain('mediaStudioGenerate');
     expect(ids).not.toContain('schedulePostTool');
@@ -122,6 +123,7 @@ describe('Specialist agent builders', () => {
     expect(ids).toContain('campaignTag');
     expect(ids).toContain('commentsInbox');
     expect(ids).toContain('commentReply');
+    expect(ids).toContain('backlogIdeas');
     expect(ids).not.toContain('analyticsOverview');
     expect(ids).not.toContain('generatePostContent');
     expect(ids).not.toContain('mediaStudioGenerate');

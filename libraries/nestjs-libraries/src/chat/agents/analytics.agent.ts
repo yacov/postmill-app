@@ -11,6 +11,7 @@ export const ANALYTICS_TOOL_NAMES = [
   'recommendations',
   'analyticsPost',
   'watchlist',
+  'backlogIdeas',
 ];
 
 @Injectable()
@@ -33,7 +34,8 @@ Your job:
 
 Rules:
 - Keep summaries concise; drop raw series/sparklines.
-- Do not schedule or edit posts; hand off to the ops specialist if the user wants to act on the insights.
+- You cannot schedule, edit, publish, or draft posts, and you cannot see draft/queue state — never state whether a post was published or scheduled; report numbers only and hand off any action to the ops specialist.
+- You can list the brand's OPEN ideas with backlogIdeas to ground a recommendation, but only the content specialist adds or marks ideas.
 `,
       model: (context: any) =>
         this._aiModelProvider.languageModel(

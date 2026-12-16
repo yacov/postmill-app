@@ -13,9 +13,9 @@ export type BacklogIdea = {
  * Read/write access to the content brain's `li_backlog` idea queue (a PostgREST
  * table in a separate Supabase project), scoped to a single `li_writer` role.
  *
- * The idea backlog is a STATEFUL queue (status `idea` → `drafted` | `rejected`),
+ * The idea backlog is a STATEFUL queue (status `idea` → `drafted` | `discarded`),
  * deliberately kept OUT of brand RAG (which holds only durable brand grounding).
- * The studio agent proposes from the open pool and marks ideas drafted/rejected
+ * The studio agent proposes from the open pool and marks ideas drafted/discarded
  * so the pool self-cleans.
  *
  * Config (env, never in code):
@@ -140,5 +140,21 @@ export class LiBacklogService {
       throw new Error(`Backlog idea ${id} not found for this brand`);
     }
     return { id: String(rows[0].id), status: String(rows[0].status) };
+  }
+
+  /**
+   * Best-effort: mark an idea 'drafted' when a post was generated from it.
+   * Fires at copy-generation time from the content tools (R3). Never throws — a
+   * backlog write must not break or roll back a successful generation turn.
+   */
+  async markDraftedForOrg(orgId: string, backlogId?: string): Promise<void> {
+    if (!backlogId || !this.isConfigured()) return;
+    try {
+      const person = await this.personForOrg(orgId);
+      if (!person) return;
+      await this.markIdea(person, backlogId, 'drafted');
+    } catch {
+      // best-effort — swallow so generation still returns its content
+    }
   }
 }

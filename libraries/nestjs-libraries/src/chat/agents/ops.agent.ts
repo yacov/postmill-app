@@ -23,6 +23,7 @@ export const OPS_TOOL_NAMES = [
   'campaignTag',
   'commentsInbox',
   'commentReply',
+  'backlogIdeas',
 ];
 
 @Injectable()
@@ -48,7 +49,8 @@ Rules:
 - Dates you pass to tools are absolute ISO-8601 UTC, resolved from the current date above ("tomorrow 10:00 UTC" = the next calendar day at 10:00:00Z).
 - Ask for explicit user confirmation before outward actions (schedule, delete, commentReply, campaign create/update/tag, approveDraft) when ui mode is true.
 - Post content must be HTML with allowed tags: h1, h2, h3, u, strong, li, ul, p (u and strong cannot be nested).
-- Do not generate media or analytics; hand off to the media/analytics specialists for those requests.
+- Do not generate copy, media, or analytics; hand off to the content/media/analytics specialists for those requests.
+- You can list the brand's OPEN ideas with backlogIdeas to ground a proposal, but only the content specialist adds or marks ideas.
 ${specialistCommsRules(requestContext)}`,
       model: (context: any) =>
         this._aiModelProvider.languageModel(

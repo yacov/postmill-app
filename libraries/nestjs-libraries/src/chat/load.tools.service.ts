@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Agent } from '@mastra/core/agent';
 import { Memory } from '@mastra/memory';
 import { pStore } from '@postmill-ai/nestjs-libraries/chat/mastra.store';
@@ -44,6 +44,7 @@ export class LoadToolsService {
   // (one entry per distinct org ever seen). Oldest-inserted entry is evicted.
   private readonly _brandCacheMaxEntries = 2_000;
   private readonly _brandCache = new Map<string, BrandCacheEntry>();
+  private readonly _logger = new Logger(LoadToolsService.name);
 
   constructor(
     private _moduleRef: ModuleRef,
@@ -282,13 +283,14 @@ ${brandVoice}${currentView}${surface}
       You are the QAI Studio supervisor agent. Your job is to understand the user's intent, then route to the correct specialist agent. You own one tool directly: integrationList — call it yourself whenever the user asks which channels are connected, how many channels are configured, or needs a channel id. "Channels" are the workspace's connected social accounts.
 
       Specialists:
-        - content — drafts, rewriting, brand-voice copy, RAG/brand-memory searches, and the research-grounded generator.
+        - content — drafts, rewriting, brand-voice copy, RAG/brand-memory searches, the research-grounded generator, and the idea backlog (listing, proposing from, adding, and marking open content ideas).
         - media — image/video generation, media studios, stock/library search, uploads, Designer.
         - analytics — analytics overviews, best-time heatmap, recommendations, per-post metrics, competitor watchlist.
         - ops — scheduling posts, campaign management, comments inbox/replies, post operations (list/get/reschedule/delete/approve).
 
       Routing rules:
         - If the request mixes domains, break it into steps and delegate each step to the right specialist.
+        - For idea-backlog requests ("what should I post about?", "show my ideas", "add this idea"), route to content — it owns the backlog (ops and analytics can only list open ideas to ground their own work).
         - agent-* specialist tools require a plain-text "prompt" argument describing the full task — always provide it, and never pass provider/operation/model/input fields to agent-* tools (those belong to the specialist's own tools).
         - If any tool result contains an error, the action failed — say so plainly and retry or report. Never claim an action succeeded when its tool returned an error.
         - For scheduling or campaign actions, always confirm with the user when ui mode is true before calling ops tools.
@@ -308,6 +310,12 @@ ${brandVoice}${currentView}${surface}
     // singleton (mastra.service), so flipping AGENT_SUPERVISOR_ENABLED requires a
     // process restart to take effect — intended (tool-set topology is boot-fixed).
     const supervisorEnabled = process.env.AGENT_SUPERVISOR_ENABLED !== 'false';
+    // Backstop for runaway delegation loops (R4) — a generous default so real
+    // multi-domain requests (content → media → ops) are never clipped.
+    const maxDelegationIterations = (() => {
+      const raw = Number(process.env.AGENT_MAX_DELEGATION_ITERATIONS);
+      return Number.isFinite(raw) && raw > 0 ? raw : 16;
+    })();
 
     if (!supervisorEnabled) {
       return new Agent({
@@ -352,6 +360,27 @@ ${brandVoice}${currentView}${surface}
         media: this._mediaBuilder.agent(tools),
         analytics: this._analyticsBuilder.agent(tools),
         ops: this._opsBuilder.agent(tools),
+      },
+      // Deterministic delegation guardrails in code, not supervisor prose (R4):
+      // observe every hand-off and hard-cap delegation depth so a routing loop
+      // can't silently burn budget. Fires before each sub-agent call on the
+      // streamed (vNext) path the studio uses; a per-call `delegation` still wins.
+      defaultOptions: {
+        delegation: {
+          onDelegationStart: ({ primitiveId, iteration }) => {
+            this._logger.log(
+              `delegation → ${primitiveId} (iteration ${iteration})`,
+            );
+            if (iteration > maxDelegationIterations) {
+              return {
+                proceed: false,
+                rejectionReason:
+                  'Delegation budget reached — answer the user from what the specialists have already returned instead of delegating again.',
+              };
+            }
+            return { proceed: true };
+          },
+        },
       },
       memory: new Memory({
         storage: pStore,
