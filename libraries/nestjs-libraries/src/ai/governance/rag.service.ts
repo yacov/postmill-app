@@ -328,7 +328,16 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
     userId?: string,
   ): Promise<number[][]> {
     try {
-      const model = await this._aiModelProvider.embeddingModel('utility', organizationId);
+      // The 'utility' scope is a chat model (e.g. Haiku) with no embedding
+      // capability; embeddings need a dedicated embedding model. Default routes
+      // text-embedding-3-small through the gateway; override via RAG_EMBEDDING_MODEL.
+      const embeddingModelId =
+        process.env.RAG_EMBEDDING_MODEL || 'openai/text-embedding-3-small';
+      const model = await this._aiModelProvider.embeddingModel(
+        'utility',
+        organizationId,
+        embeddingModelId,
+      );
       if (!model) {
         this._logger.warn('No embedding model available, skipping embedding computation');
         return [];

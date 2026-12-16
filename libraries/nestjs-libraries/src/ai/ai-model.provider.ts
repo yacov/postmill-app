@@ -643,7 +643,7 @@ export class AIModelProvider {
     };
   }
 
-  async embeddingModel(scope: AIScope, orgId?: string): Promise<any> {
+  async embeddingModel(scope: AIScope, orgId?: string, embeddingModelId?: string): Promise<any> {
     return this._withFallback(async (config) => {
       const budgetCheck = await this._budget.checkBudget(scope, orgId, config.providerId);
       if (!budgetCheck.allowed) {
@@ -657,7 +657,10 @@ export class AIModelProvider {
         if (!config.adapter.createEmbeddingModel) {
           throw new CapabilityNotAvailable('Embedding model is not available on the current AI provider', 'embedding');
         }
-        const model = config.adapter.createEmbeddingModel(config.creds, config.modelId);
+        const model = config.adapter.createEmbeddingModel(
+          config.creds,
+          embeddingModelId || config.modelId,
+        );
         this._health.recordSuccess(config.providerId);
         return this._wrapEmbeddingModelWithBudget(model, span, scope, orgId, config.providerId, config.modelId);
       }, { 'ai.scope': scope });

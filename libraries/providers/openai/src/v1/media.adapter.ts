@@ -83,6 +83,23 @@ export class OpenaiMediaAdapter implements MediaProviderAdapter {
     // Native params (size, quality, style, background, output_format, n, …) ride through
     // `options.input` so the descriptor exposes each model's full surface; defaults below
     // apply only when input omits them. gpt-image-1 returns b64_json (no url).
+    // Allow-list native keys so a stray flag (e.g. a UI approval `confirmed`) can't 400 the job.
+    const OPENAI_IMAGE_INPUT_KEYS = new Set([
+      'size',
+      'quality',
+      'style',
+      'background',
+      'output_format',
+      'output_compression',
+      'response_format',
+      'moderation',
+      'n',
+      'user',
+    ]);
+    const safeInput: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries((options?.input || {}) as Record<string, unknown>)) {
+      if (OPENAI_IMAGE_INPUT_KEYS.has(k)) safeInput[k] = v;
+    }
     const res = await this._fetch('https://api.openai.com/v1/images/generations', {
       method: 'POST',
       // gpt-image / dall-e generations routinely exceed the 30s default.
@@ -97,7 +114,7 @@ export class OpenaiMediaAdapter implements MediaProviderAdapter {
         n: options?.n || 1,
         size,
         quality,
-        ...(options?.input || {}),
+        ...safeInput,
       }),
     });
 
