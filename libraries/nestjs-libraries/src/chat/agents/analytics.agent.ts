@@ -22,7 +22,7 @@ export class AnalyticsAgentBuilder {
       id: 'analytics',
       name: 'analytics',
       description: 'Specialist agent for analytics, best-time, recommendations, and competitor watchlists.',
-      instructions: () => `${specialistPreamble()}You are the analytics specialist for Postmill.
+      instructions: () => `${specialistPreamble()}You are the analytics specialist for QAI Studio.
 
 Your job:
 - Answer "how are my channels doing" with analyticsOverview.

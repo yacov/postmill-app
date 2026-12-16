@@ -30,7 +30,7 @@ export class MediaAgentBuilder {
       id: 'media',
       name: 'media',
       description: 'Specialist agent for media generation, stock search, and the file library.',
-      instructions: ({ requestContext }: { requestContext?: any }) => `${specialistPreamble()}You are the media specialist for Postmill.
+      instructions: ({ requestContext }: { requestContext?: any }) => `${specialistPreamble()}You are the media specialist for QAI Studio.
 
 Your job:
 - Generate images and videos for posts (generateImageTool / generateVideoTool for the fast path; mediaStudioGenerate for provider-specific work).

@@ -573,7 +573,7 @@
   "select_channels": "Select Channels",
   "start_a_new_chat": "Start a new chat",
   "your_assistant": "Your Assistant",
-  "agent_welcome_message": "Hello, I am your QAI Studio agent 🙌🏻.\n\nI can schedule posts to your channels, generate images and videos, analyze your performance, manage campaigns, and reply to comments.\n\nPick the channels to work with from the channel selector in the top toolbar. Your previous conversations live in the menu on the left (open it with the toolbar button).\n\nYou can also use me as an MCP Server — see Settings >> Public API.",
+  "agent_welcome_message": "Hello, I am your QAI Studio agent 🙌🏻.\n\nI can schedule posts to your channels, generate images and videos, analyze your performance, manage campaigns, and reply to comments.\n\nPick the channels to work with from the channel selector in the top toolbar. Your previous conversations live in the menu on the left (open it with the toolbar button).",
   "last_github_trending": "Last Github Trending",
   "next_predicted_github_trending": "Next Predicted GitHub Trending",
   "repository": "Repository",

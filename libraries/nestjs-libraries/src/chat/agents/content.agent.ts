@@ -30,7 +30,7 @@ export class ContentAgentBuilder {
       id: 'content',
       name: 'content',
       description: 'Specialist agent for copy, brand voice, and content generation.',
-      instructions: ({ requestContext }: { requestContext?: any }) => `${specialistPreamble()}You are the content specialist for Postmill.
+      instructions: ({ requestContext }: { requestContext?: any }) => `${specialistPreamble()}You are the content specialist for QAI Studio.
 
 Your job:
 - Draft, rewrite, or brainstorm social media copy.

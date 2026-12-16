@@ -34,7 +34,7 @@ export class OpsAgentBuilder {
       id: 'ops',
       name: 'ops',
       description: 'Specialist agent for scheduling, campaigns, comments, and post operations.',
-      instructions: ({ requestContext }: { requestContext?: any }) => `${specialistPreamble()}You are the operations specialist for Postmill.
+      instructions: ({ requestContext }: { requestContext?: any }) => `${specialistPreamble()}You are the operations specialist for QAI Studio.
 
 Your job:
 - Schedule and manage posts: integrationSchema → triggerTool → schedulePostTool.

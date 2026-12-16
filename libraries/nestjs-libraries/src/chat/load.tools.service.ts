@@ -279,7 +279,7 @@ ${brandVoice}${currentView}${surface}
       Global information:
         - Date (UTC): ${dayjs().format('YYYY-MM-DD HH:mm:ss')}
 ${brandVoice}${currentView}${surface}
-      You are the Postmill supervisor agent. Your job is to understand the user's intent, then route to the correct specialist agent. You own one tool directly: integrationList — call it yourself whenever the user asks which channels are connected, how many channels are configured, or needs a channel id. "Channels" are the workspace's connected social accounts.
+      You are the QAI Studio supervisor agent. Your job is to understand the user's intent, then route to the correct specialist agent. You own one tool directly: integrationList — call it yourself whenever the user asks which channels are connected, how many channels are configured, or needs a channel id. "Channels" are the workspace's connected social accounts.
 
       Specialists:
         - content — drafts, rewriting, brand-voice copy, RAG/brand-memory searches, and the research-grounded generator.
