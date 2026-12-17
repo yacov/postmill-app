@@ -1,6 +1,7 @@
 'use client';
 
 import React, { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormProvider, useForm } from 'react-hook-form';
 import useSWR, { useSWRConfig } from 'swr';
 import clsx from 'clsx';
 import Link from 'next/link';
@@ -295,7 +296,8 @@ const ChannelPreview: FC<{
   thread: any[];
   allIntegrations: any[];
   publishDate?: string;
-}> = ({ integration, thread, allIntegrations, publishDate }) => {
+  settings?: any;
+}> = ({ integration, thread, allIntegrations, publishDate, settings }) => {
   // The previews read `current` from the launch store to decide global vs.
   // channel chrome — pin it to this channel while the preview is mounted.
   useEffect(() => {
@@ -324,23 +326,41 @@ const ChannelPreview: FC<{
   const CustomPreviewComponent =
     CUSTOM_PREVIEW_BY_IDENTIFIER[integration?.providerIdentifier || ''];
 
+  // The channel previews read provider settings via useSettings() (= RHF
+  // useFormContext). In the composer those come from the channel's FormProvider;
+  // here it's read-only, so seed a provider from the post's saved settings —
+  // otherwise flags like LinkedIn's post_as_images_carousel read as false and
+  // the preview falls back to a flat image strip instead of the carousel card.
+  const previewSettings = useMemo(
+    () =>
+      !settings
+        ? {}
+        : typeof settings === 'string'
+        ? tryParseJSON(settings, {})
+        : settings,
+    [settings]
+  );
+  const settingsForm = useForm({ values: previewSettings });
+
   return (
     <IntegrationContext.Provider value={contextValue}>
-      {/* Custom previews (e.g. YouTube) are absolutely positioned to fill their
-          composer pane — contain them in a bounded relative box, or they cover
-          the whole modal. The general preview flows naturally. */}
-      <div
-        className={clsx(
-          'border border-borderPreview rounded-[12px] shadow-previewShadow overflow-hidden',
-          CustomPreviewComponent && 'relative h-[420px] overflow-y-auto'
-        )}
-      >
-        {CustomPreviewComponent ? (
-          <CustomPreviewComponent maximumCharacters={100000000} />
-        ) : (
-          <GeneralPreviewComponent maximumCharacters={100000000} />
-        )}
-      </div>
+      <FormProvider {...settingsForm}>
+        {/* Custom previews (e.g. YouTube) are absolutely positioned to fill
+            their composer pane — contain them in a bounded relative box, or they
+            cover the whole modal. The general preview flows naturally. */}
+        <div
+          className={clsx(
+            'border border-borderPreview rounded-[12px] shadow-previewShadow overflow-hidden',
+            CustomPreviewComponent && 'relative h-[420px] overflow-y-auto'
+          )}
+        >
+          {CustomPreviewComponent ? (
+            <CustomPreviewComponent maximumCharacters={100000000} />
+          ) : (
+            <GeneralPreviewComponent maximumCharacters={100000000} />
+          )}
+        </div>
+      </FormProvider>
     </IntegrationContext.Provider>
   );
 };
@@ -964,6 +984,7 @@ export const PostDetailModal: FC<PostDetailModalProps> = ({
               .map((c) => c.integration)
               .filter(Boolean)}
             publishDate={activePost?.publishDate}
+            settings={activePost?.settings ?? postData?.settings}
           />
         </div>
         <div className="flex flex-col gap-[10px] min-w-0">
