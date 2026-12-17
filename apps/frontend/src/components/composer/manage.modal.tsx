@@ -1068,7 +1068,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   disabled={
                     selectedIntegrations.length === 0 || loading || locked
                   }
-                  className="relative cursor-pointer disabled:cursor-not-allowed px-[12px] lg:px-[20px] h-[36px] lg:h-[44px] bg-btnSimple justify-center items-center flex gap-[6px] rounded-[8px] text-[13px] lg:text-[15px] font-[600]"
+                  className="relative cursor-pointer disabled:cursor-not-allowed px-[12px] lg:px-[20px] h-[36px] lg:h-[44px] bg-btnSimple enabled:hover:bg-boxHover transition-colors justify-center items-center flex gap-[6px] rounded-[8px] text-[13px] lg:text-[15px] font-[600]"
                 >
                   {loading && (
                     <div className="absolute left-[50%] top-[50%] translate-y-[-50%] translate-x-[-50%]">
@@ -1085,27 +1085,32 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     <DropdownArrowSmallIcon className="group-hover:rotate-180 text-textColor" />
                   </div>
                 </button>
-                <div className="hidden group-hover:flex flex-col absolute bottom-full left-0 mb-[8px] w-[200px] bg-newBgColorInner border border-newTableBorder rounded-[8px] p-[8px] gap-[6px] z-300">
-                  <button
-                    type="button"
-                    disabled={
-                      selectedIntegrations.length === 0 || loading || locked
-                    }
-                    onClick={schedule('draft')}
-                    className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 h-[40px] rounded-[6px] bg-btnSimple hover:bg-boxHover flex justify-center items-center text-[14px] font-[600]"
-                  >
-                    {t('save_as_draft', 'Save as draft')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={
-                      selectedIntegrations.length === 0 || loading || locked
-                    }
-                    onClick={saveAsTemplate}
-                    className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 h-[40px] rounded-[6px] bg-btnSimple hover:bg-boxHover flex justify-center items-center text-[14px] font-[600]"
-                  >
-                    {t('save_as_template', 'Save as Template')}
-                  </button>
+                {/* Transparent pb-[8px] wrapper bridges the gap to the button so
+                    moving the cursor onto the menu keeps `group` hovered (the old
+                    mb-[8px] margin was a dead zone that closed the menu). */}
+                <div className="hidden group-hover:flex absolute bottom-full left-0 pb-[8px] w-[200px] z-300">
+                  <div className="flex flex-col w-full bg-newBgColorInner border border-newTableBorder rounded-[8px] p-[8px] gap-[6px]">
+                    <button
+                      type="button"
+                      disabled={
+                        selectedIntegrations.length === 0 || loading || locked
+                      }
+                      onClick={schedule('draft')}
+                      className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 h-[40px] rounded-[6px] bg-btnSimple hover:bg-boxHover transition-colors flex justify-center items-center text-[14px] font-[600]"
+                    >
+                      {t('save_as_draft', 'Save as draft')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        selectedIntegrations.length === 0 || loading || locked
+                      }
+                      onClick={saveAsTemplate}
+                      className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 h-[40px] rounded-[6px] bg-btnSimple hover:bg-boxHover transition-colors flex justify-center items-center text-[14px] font-[600]"
+                    >
+                      {t('save_as_template', 'Save as Template')}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

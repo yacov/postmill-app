@@ -13,6 +13,7 @@ import { useT } from '@postmill-ai/react/translation/get.transation.service.clie
 import { Fragment } from 'react';
 import { Post } from '@prisma/client';
 import { Composer } from '@postmill-ai/frontend/components/composer/composer';
+import { ExistingDataContextProvider } from '@postmill-ai/frontend/components/launches/helpers/use.existing.data';
 import { Button } from '@postmill-ai/react/form/button';
 import { ColorPicker } from '@postmill-ai/frontend/components/ui/color-picker';
 import { PostAnalyticsDrawer } from '@postmill-ai/frontend/components/analytics/post-analytics.drawer';
@@ -237,7 +238,45 @@ export const usePostActions = (onMutate?: () => void) => {
     (loadPost: Post & { actualDate?: string }, isDuplicate?: boolean) =>
       async () => {
       if (!isDuplicate) {
-        router.push(`/posts/post/${loadPost.group}`);
+        // Open the editor as a MODAL (the same reliable path Duplicate uses)
+        // instead of `router.push('/posts/post/[id]')`. That standalone route
+        // page does not mount when pushed out of the preview modal — it leaves a
+        // blank screen (no editor, no error). The modal wraps the composer in the
+        // existing-data context so Save UPDATES this post instead of creating one.
+        const data = await (
+          await fetch(`/posts/group/${loadPost.group}`)
+        ).json();
+        if (!data?.posts?.length) {
+          toaster.show(t('post_not_found_title', 'Post not found'), 'warning');
+          return;
+        }
+        const editDate = dayjs.utc(data.posts[0].publishDate).local();
+        modal.openModal({
+          id: 'add-edit-modal',
+          closeOnClickOutside: false,
+          removeLayout: true,
+          closeOnEscape: false,
+          withCloseButton: false,
+          askClose: true,
+          fullScreen: true,
+          classNames: {
+            modal: 'w-[100%] max-w-[1400px] text-textColor',
+          },
+          children: (
+            <ExistingDataContextProvider value={data}>
+              <Composer
+                allIntegrations={integrations.map((p) => ({ ...p }))}
+                mutate={mutate}
+                integrations={integrations.filter(
+                  (f) => f.id === data.integration
+                )}
+                date={editDate}
+              />
+            </ExistingDataContextProvider>
+          ),
+          size: '80%',
+          title: ``,
+        });
         return;
       }
 
@@ -286,7 +325,7 @@ export const usePostActions = (onMutate?: () => void) => {
         title: ``,
       });
     },
-    [integrations, fetch, modal, mutate, router]
+    [integrations, fetch, modal, mutate, router, toaster, t]
   );
 
   const copyDebugJson = useCallback(
