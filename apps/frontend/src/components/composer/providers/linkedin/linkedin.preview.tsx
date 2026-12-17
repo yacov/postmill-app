@@ -5,7 +5,8 @@ import { useLaunchStore } from '@postmill-ai/frontend/components/composer/store'
 import { useMediaDirectory } from '@postmill-ai/react/helpers/use.media.directory';
 import { stripHtmlValidation } from '@postmill-ai/helpers/utils/strip.html.validation';
 import { textSlicer } from '@postmill-ai/helpers/utils/count.length';
-import { FC } from 'react';
+import { FC, useEffect, useState } from 'react';
+import clsx from 'clsx';
 import { SafeContent } from '@postmill-ai/frontend/components/shared/safe-content';
 import { VideoOrImage } from '@postmill-ai/react/helpers/video.or.image';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
@@ -265,6 +266,22 @@ export const LinkedinPreview: FC<{
   const isCarousel = !!settings?.watch?.('post_as_images_carousel');
   const carouselName = (settings?.watch?.('carousel_name') as string) || '';
 
+  // Carousel paging — the preview shows one slide at a time (there is no native
+  // swipe on desktop), so arrows / dots / arrow-keys step through all slides.
+  const carouselImages: any[] = topValue?.[0]?.image || [];
+  const slideCount = carouselImages.length;
+  const imagesKey = carouselImages.map((i: any) => i.id).join(',');
+  const [slide, setSlide] = useState(0);
+  // Reset to the first slide whenever the image set (or carousel mode) changes.
+  useEffect(() => {
+    setSlide(0);
+  }, [imagesKey, isCarousel]);
+  const safeSlide = Math.min(slide, Math.max(slideCount - 1, 0));
+  const goPrev = () =>
+    setSlide((s) => (slideCount ? (s - 1 + slideCount) % slideCount : 0));
+  const goNext = () =>
+    setSlide((s) => (slideCount ? (s + 1) % slideCount : 0));
+
   const renderContent = topValue.map((p) => {
     const newContent = stripHtmlValidation(
       'normal',
@@ -341,22 +358,102 @@ export const LinkedinPreview: FC<{
       />
       {!!renderContent?.[0]?.images?.length &&
         (isCarousel ? (
-          <div className="mx-[-15px] relative bg-black select-none">
+          <div
+            className="mx-[-15px] relative bg-black select-none outline-none"
+            tabIndex={0}
+            role="group"
+            aria-roledescription={t('carousel', 'carousel')}
+            aria-label={
+              carouselName || t('linkedin_slides_placeholder', 'slides')
+            }
+            onKeyDown={(e) => {
+              if (slideCount < 2) return;
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                goPrev();
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                goNext();
+              }
+            }}
+          >
             <div className="aspect-[4/5] w-full flex items-center justify-center overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element -- preview slide */}
               <img
-                src={mediaDir.set(renderContent[0].images[0].path)}
-                alt={t('alt_social', 'social')}
+                src={mediaDir.set(carouselImages[safeSlide].path)}
+                alt={carouselImages[safeSlide].alt || t('alt_social', 'social')}
                 className="max-h-full max-w-full object-contain"
               />
             </div>
+
+            {slideCount > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label={t('previous_slide', 'Previous slide')}
+                  className="absolute left-[8px] top-1/2 -translate-y-1/2 w-[36px] h-[36px] rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center transition-colors"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M15 18l-6-6 6-6" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label={t('next_slide', 'Next slide')}
+                  className="absolute right-[8px] top-1/2 -translate-y-1/2 w-[36px] h-[36px] rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center transition-colors"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M9 18l6-6-6-6" />
+                  </svg>
+                </button>
+                <div className="absolute inset-x-0 bottom-[52px] flex items-center justify-center gap-[6px]">
+                  {carouselImages.map((img: any, i: number) => (
+                    <button
+                      key={img.id ?? i}
+                      type="button"
+                      onClick={() => setSlide(i)}
+                      aria-label={t('go_to_slide', 'Go to slide {{n}}', {
+                        n: i + 1,
+                      })}
+                      aria-current={i === safeSlide}
+                      className={clsx(
+                        'h-[7px] rounded-full transition-all',
+                        i === safeSlide
+                          ? 'w-[18px] bg-white'
+                          : 'w-[7px] bg-white/45 hover:bg-white/70'
+                      )}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+
             <div className="absolute inset-x-0 bottom-0 bg-black/70 text-white px-[15px] py-[10px] flex items-center justify-between gap-[8px]">
               <span className="text-[14px] font-[600] truncate">
                 {carouselName || t('linkedin_slides_placeholder', 'slides')}
               </span>
               <span className="text-[12px] whitespace-nowrap opacity-80">
-                1 / {renderContent[0].images.length} •{' '}
-                {t('document', 'Document')}
+                {safeSlide + 1} / {slideCount} • {t('document', 'Document')}
               </span>
             </div>
           </div>
