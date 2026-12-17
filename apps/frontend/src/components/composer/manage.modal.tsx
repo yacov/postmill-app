@@ -365,6 +365,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     }));
 
     modal.openModal({
+      id: 'save-template-modal',
       title: t('save_as_template', 'Save as Template'),
       children: (
         <div className="flex flex-col gap-4 p-[16px]">
@@ -385,7 +386,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   }),
                 });
                 if (!res.ok) throw new Error('template_save_failed');
-                modal.closeAll();
+                modal.closeById('save-template-modal');
                 toaster.show(
                   t('template_saved', 'Template saved successfully'),
                   'success'
@@ -415,7 +416,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               <Button
                 type="button"
                 secondary
-                onClick={() => modal.closeAll()}
+                onClick={() => modal.closeById('save-template-modal')}
               >
                 {t('cancel', 'Cancel')}
               </Button>
@@ -432,6 +433,10 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       // 3.8: claim the loading lock at the very top so a second click during the
       // (network) preflight/getAllValues round-trip can't start a duplicate flow.
       setLoading(true);
+      // A thrown/rejected request (network drop, expired-session interception,
+      // a null provider ref) must surface and release the loading lock, not
+      // leave the editor frozen on a spinner with no feedback.
+      try {
       if (
         (type === 'now' || type === 'schedule') &&
         (existingData?.posts?.[0]?.state === 'PUBLISHED' ||
@@ -488,7 +493,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       if (
         type === 'schedule' &&
         !dateUserPicked.current &&
-        date.isBefore(dayjs())
+        date.isBefore(dayjs()) &&
+        // Only bump a sub-few-minutes race (an untouched default date that just
+        // ticked past), NOT a genuinely stale draft. Otherwise clicking
+        // "Schedule" on an old draft would silently publish it ~now. A stale
+        // date falls through to the server's past-date 400, so the owner is
+        // told to pick a time instead of publishing at a moment they didn't choose.
+        date.isAfter(dayjs().subtract(2, 'minute'))
       ) {
         effectiveDate = dayjs().add(1, 'minute').startOf('minute');
         setDate(effectiveDate);
@@ -733,6 +744,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           modal.closeAll();
         }
       }
+      } catch {
+        setLoading(false);
+        toaster.show(
+          t('publish_failed', 'Something went wrong — please try again.'),
+          'warning'
+        );
+      }
     },
     [
       ref,
@@ -831,6 +849,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                         type="button"
                         onClick={() =>
                           modal.openModal({
+                            id: 'library-modal',
                             title: t('library', 'Library'),
                             children: (
                               <ComposerLibraryModal
@@ -839,7 +858,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                                   ((group) =>
                                     router.push(`/posts/post/${group}`))
                                 }
-                                onClose={() => modal.closeAll()}
+                                onClose={() => modal.closeById('library-modal')}
                               />
                             ),
                           })
@@ -1009,6 +1028,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 aria-label={t('post_color', 'Post color')}
                 onClick={() =>
                   modal.openModal({
+                    id: 'post-color-modal',
                     title: t('post_color', 'Post color'),
                     withCloseButton: true,
                     children: (
@@ -1017,7 +1037,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                         onApply={(color) => {
                           colorUserToggled.current = true;
                           setGroupColor(color);
-                          modal.closeAll();
+                          modal.closeById('post-color-modal');
                         }}
                       />
                     ),

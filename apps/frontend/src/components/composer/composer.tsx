@@ -145,7 +145,7 @@ const ComposerInner: FC<ComposerProps> = (props) => {
                 ? post.content
                 : post.content
                     .split('\n')
-                    .map((line) => `<p>${line}</p>`)
+                    .map((line: string) => `<p>${line}</p>`)
                     .join(''),
             id: post.id,
             // @ts-ignore
@@ -177,7 +177,12 @@ const ComposerInner: FC<ComposerProps> = (props) => {
   ]);
 
   if (existingData.integration && selectedIntegrations.length === 0) {
-    return null;
+    // Edit mode, not yet seeded. Show a loader rather than a bare null so the
+    // editor is never a mysterious blank screen — covers both the normal
+    // one-frame seeding delay and the edge case where the post's channel is no
+    // longer in the list (disconnected channel), which otherwise stays null
+    // forever.
+    return <LoadingComponent />;
   }
 
   return <ComposerInnerInner {...props} />;

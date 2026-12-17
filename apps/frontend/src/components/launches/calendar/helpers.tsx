@@ -243,9 +243,16 @@ export const usePostActions = (onMutate?: () => void) => {
         // page does not mount when pushed out of the preview modal — it leaves a
         // blank screen (no editor, no error). The modal wraps the composer in the
         // existing-data context so Save UPDATES this post instead of creating one.
-        const data = await (
-          await fetch(`/posts/group/${loadPost.group}`)
-        ).json();
+        let data;
+        try {
+          data = await (await fetch(`/posts/group/${loadPost.group}`)).json();
+        } catch {
+          toaster.show(
+            t('editor_open_failed', "Couldn't open the editor — please try again"),
+            'warning'
+          );
+          return;
+        }
         if (!data?.posts?.length) {
           toaster.show(t('post_not_found_title', 'Post not found'), 'warning');
           return;
@@ -267,6 +274,7 @@ export const usePostActions = (onMutate?: () => void) => {
               <Composer
                 allIntegrations={integrations.map((p) => ({ ...p }))}
                 mutate={mutate}
+                customClose={() => modal.closeById('add-edit-modal')}
                 integrations={integrations.filter(
                   (f) => f.id === data.integration
                 )}
@@ -285,8 +293,17 @@ export const usePostActions = (onMutate?: () => void) => {
         publishDate: loadPost.actualDate || loadPost.publishDate,
       };
 
-      const data = await (await fetch(`/posts/group/${post.group}`)).json();
-      const date = (await (await fetch('/posts/find-slot')).json()).date;
+      let data, date;
+      try {
+        data = await (await fetch(`/posts/group/${post.group}`)).json();
+        date = (await (await fetch('/posts/find-slot')).json()).date;
+      } catch {
+        toaster.show(
+          t('editor_open_failed', "Couldn't open the editor — please try again"),
+          'warning'
+        );
+        return;
+      }
       const publishDate = dayjs.utc(date).local();
       modal.openModal({
         id: 'add-edit-modal',
@@ -314,8 +331,8 @@ export const usePostActions = (onMutate?: () => void) => {
                 })
               )}
               allIntegrations={integrations.map((p) => ({ ...p }))}
-              reopenModal={() => router.push(`/posts/post/${post.group}`)}
               mutate={mutate}
+              customClose={() => modal.closeById('add-edit-modal')}
               integrations={integrations}
               date={publishDate}
             />

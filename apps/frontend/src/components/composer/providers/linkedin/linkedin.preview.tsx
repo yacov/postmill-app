@@ -9,6 +9,7 @@ import { FC } from 'react';
 import { SafeContent } from '@postmill-ai/frontend/components/shared/safe-content';
 import { VideoOrImage } from '@postmill-ai/react/helpers/video.or.image';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
+import { useSettings } from '@postmill-ai/frontend/components/launches/helpers/use.values';
 
 const Icons = () => {
   return (
@@ -255,6 +256,14 @@ export const LinkedinPreview: FC<{
   const current = useLaunchStore((state) => state.current);
   const mediaDir = useMediaDirectory();
   const t = useT();
+  // When "post as images carousel" is on, LinkedIn publishes a single swipeable
+  // PDF document (not separate images), so the preview must show that document
+  // instead of an image strip. The LinkedIn preview is rendered inside the
+  // channel's FormProvider, so useSettings can read the flag reactively;
+  // optional-chain in case the preview is ever mounted without that context.
+  const settings = useSettings();
+  const isCarousel = !!settings?.watch?.('post_as_images_carousel');
+  const carouselName = (settings?.watch?.('carousel_name') as string) || '';
 
   const renderContent = topValue.map((p) => {
     const newContent = stripHtmlValidation(
@@ -330,20 +339,41 @@ export const LinkedinPreview: FC<{
         className="text-[14px] font-[400] whitespace-pre-line"
         content={renderContent?.[0]?.text || ''}
       />
-      {!!renderContent?.[0]?.images?.length && (
-        <div className="h-[280px] mx-[-15px] overflow-hidden flex">
-          {renderContent?.[0]?.images.map((image) => (
-            <a
-              key={image.id}
-              className="flex-1"
-              href={mediaDir.set(image.path)}
-              target="_blank"
-            >
-              <VideoOrImage autoplay={true} src={mediaDir.set(image.path)} />
-            </a>
-          ))}
-        </div>
-      )}
+      {!!renderContent?.[0]?.images?.length &&
+        (isCarousel ? (
+          <div className="mx-[-15px] relative bg-black select-none">
+            <div className="aspect-[4/5] w-full flex items-center justify-center overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element -- preview slide */}
+              <img
+                src={mediaDir.set(renderContent[0].images[0].path)}
+                alt={t('alt_social', 'social')}
+                className="max-h-full max-w-full object-contain"
+              />
+            </div>
+            <div className="absolute inset-x-0 bottom-0 bg-black/70 text-white px-[15px] py-[10px] flex items-center justify-between gap-[8px]">
+              <span className="text-[14px] font-[600] truncate">
+                {carouselName || t('linkedin_slides_placeholder', 'slides')}
+              </span>
+              <span className="text-[12px] whitespace-nowrap opacity-80">
+                1 / {renderContent[0].images.length} •{' '}
+                {t('document', 'Document')}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="h-[280px] mx-[-15px] overflow-hidden flex">
+            {renderContent?.[0]?.images.map((image) => (
+              <a
+                key={image.id}
+                className="flex-1"
+                href={mediaDir.set(image.path)}
+                target="_blank"
+              >
+                <VideoOrImage autoplay={true} src={mediaDir.set(image.path)} />
+              </a>
+            ))}
+          </div>
+        ))}
       <div className="flex text-textLinkedin text-[12px] font-[400] items-center">
         <div className="flex flex-1 gap-[11px] items-center">
           <Icons />
