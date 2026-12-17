@@ -92,6 +92,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const shortlinkUserToggled = useRef(false);
   const { runPreflight, loading: preflightLoading, reset: resetPreflight } = usePreflight();
 
+  // Footer action menus (Save-as, Post-now) were hover-only — unreachable on
+  // touch and keyboard. They now also open on click/tap and dismiss on an
+  // outside pointer-down (effect below). `actionsRef` scopes the outside check.
+  const [saveAsMenuOpen, setSaveAsMenuOpen] = useState(false);
+  const [postNowMenuOpen, setPostNowMenuOpen] = useState(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
+
   // Per-post heading colour (stored in each post's `settings`). null = default
   // primary blue. A ref keeps the submit callbacks reading the latest value.
   const readInitialColor = (): string | null => {
@@ -307,6 +314,38 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
   }, [activateExitButton, dummy, hasStartedComposing, router, t]);
+
+  // Dismiss the footer action menus when a pointer-down lands outside the
+  // actions row (the touch/keyboard equivalent of leaving the hover group).
+  useEffect(() => {
+    if (!saveAsMenuOpen && !postNowMenuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!actionsRef.current?.contains(e.target as Node)) {
+        setSaveAsMenuOpen(false);
+        setPostNowMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [saveAsMenuOpen, postNowMenuOpen]);
+
+  // Explicit close affordance — the editor modal has no chrome close button
+  // (only Escape). Confirm first when there is unsaved work, mirroring the
+  // in-app nav guard above.
+  const requestClose = useCallback(async () => {
+    if (!customClose) return;
+    if (!dummy && hasStartedComposing) {
+      const confirmed = await deleteDialog(
+        t(
+          'leave_composer_unsaved',
+          'You have unsaved changes. Leave and lose them?'
+        ),
+        t('yes_leave', 'Yes, leave')
+      );
+      if (!confirmed) return;
+    }
+    customClose();
+  }, [customClose, dummy, hasStartedComposing, t]);
 
   const deletePost = useCallback(async () => {
     setLoading(true);
@@ -530,10 +569,24 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
         const preflightResult = await runPreflight({ type, posts, date: effectiveDate.utc().format('YYYY-MM-DDTHH:mm:ss') });
 
-        if (
-          preflightResult &&
-          (preflightResult.blocking.length > 0 ||
-            preflightResult.results.some((r) => r.warnings?.length))
+        if (!preflightResult) {
+          // Preflight couldn't run (network / endpoint error). Don't silently
+          // skip a pre-publish check before a live post — ask the owner to
+          // confirm publishing without it instead of failing open.
+          const proceed = await deleteDialog(
+            t(
+              'preflight_unavailable_confirm',
+              "The pre-publish check couldn't run. Publish without it?"
+            ),
+            t('publish_anyway', 'Publish anyway')
+          );
+          if (!proceed) {
+            setLoading(false);
+            return;
+          }
+        } else if (
+          preflightResult.blocking.length > 0 ||
+          preflightResult.results.some((r) => r.warnings?.length)
         ) {
           setShowPreflight(true);
           setPendingScheduleType(type);
@@ -777,6 +830,28 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   return (
     <div className={clsx('w-full h-full flex-1 flex relative', props.padding ?? 'p-[8px] lg:p-[40px]')}>
+      {!dummy && !addEditSets && customClose && (
+        <button
+          type="button"
+          onClick={requestClose}
+          aria-label={t('close_editor', 'Close editor')}
+          data-tooltip-id="tooltip"
+          data-tooltip-content={t('close_editor', 'Close editor')}
+          className="absolute top-[16px] inset-e-[16px] lg:top-[24px] lg:inset-e-[28px] z-20 w-[32px] h-[32px] rounded-[8px] flex items-center justify-center bg-newBgColor border border-newBorder hover:bg-boxHover text-textColor"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      )}
       <div className="flex flex-1 bg-newBgColorInner rounded-[20px] flex-col overflow-hidden">
         <div className="lg:hidden flex items-center justify-center p-[8px] border-b border-newBorder bg-newBgColor">
           <div className="flex bg-newBgColorInner border border-newBorder rounded-[8px] overflow-hidden">
@@ -853,11 +928,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                             title: t('library', 'Library'),
                             children: (
                               <ComposerLibraryModal
-                                onLoadDraft={
-                                  props.onLoadDraft ||
-                                  ((group) =>
-                                    router.push(`/posts/post/${group}`))
-                                }
+                                onLoadDraft={props.onLoadDraft}
                                 onClose={() => modal.closeById('library-modal')}
                               />
                             ),
@@ -1068,7 +1139,10 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               />
             )}
           </div>
-          <div className="pe-[20px] flex items-center justify-start lg:justify-end gap-[8px] flex-wrap w-full lg:w-auto">
+          <div
+            ref={actionsRef}
+            className="pe-[20px] flex items-center justify-start lg:justify-end gap-[8px] flex-wrap w-full lg:w-auto"
+          >
             {existingData?.integration && (
               <button
                 onClick={deletePost}
@@ -1085,6 +1159,12 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               <div className="group cursor-pointer relative">
                 <button
                   type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={saveAsMenuOpen}
+                  onClick={() => {
+                    setPostNowMenuOpen(false);
+                    setSaveAsMenuOpen((o) => !o);
+                  }}
                   disabled={
                     selectedIntegrations.length === 0 || loading || locked
                   }
@@ -1102,20 +1182,30 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     )}
                   >
                     {t('save_as', 'Save as')}
-                    <DropdownArrowSmallIcon className="group-hover:rotate-180 text-textColor" />
+                    <DropdownArrowSmallIcon
+                      rotated={saveAsMenuOpen}
+                      className="group-hover:rotate-180 text-textColor"
+                    />
                   </div>
                 </button>
-                {/* Transparent pb-[8px] wrapper bridges the gap to the button so
-                    moving the cursor onto the menu keeps `group` hovered (the old
-                    mb-[8px] margin was a dead zone that closed the menu). */}
-                <div className="hidden group-hover:flex absolute bottom-full left-0 pb-[8px] w-[200px] z-300">
+                {/* Opens on hover (desktop) OR click/tap (touch, keyboard). The
+                    transparent pb-[8px] bridges the hover gap to the button. */}
+                <div
+                  className={clsx(
+                    'absolute bottom-full left-0 pb-[8px] w-[200px] z-300',
+                    saveAsMenuOpen ? 'flex' : 'hidden group-hover:flex'
+                  )}
+                >
                   <div className="flex flex-col w-full bg-newBgColorInner border border-newTableBorder rounded-[8px] p-[8px] gap-[6px]">
                     <button
                       type="button"
                       disabled={
                         selectedIntegrations.length === 0 || loading || locked
                       }
-                      onClick={schedule('draft')}
+                      onClick={() => {
+                        setSaveAsMenuOpen(false);
+                        schedule('draft')();
+                      }}
                       className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 h-[40px] rounded-[6px] bg-btnSimple hover:bg-boxHover transition-colors flex justify-center items-center text-[14px] font-[600]"
                     >
                       {t('save_as_draft', 'Save as draft')}
@@ -1125,7 +1215,10 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                       disabled={
                         selectedIntegrations.length === 0 || loading || locked
                       }
-                      onClick={saveAsTemplate}
+                      onClick={() => {
+                        setSaveAsMenuOpen(false);
+                        saveAsTemplate();
+                      }}
                       className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 h-[40px] rounded-[6px] bg-btnSimple hover:bg-boxHover transition-colors flex justify-center items-center text-[14px] font-[600]"
                     >
                       {t('save_as_template', 'Save as Template')}
@@ -1146,13 +1239,16 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               </button>
             )}
             {!addEditSets && (
-              <div className="group cursor-pointer relative w-full lg:w-auto">
+              <div className="group cursor-pointer relative w-full lg:w-auto flex">
                 <button
                   disabled={
                     selectedIntegrations.length === 0 || loading || locked
                   }
                   onClick={schedule('schedule')}
-                  className="text-white relative w-full lg:min-w-[180px] btnSub disabled:cursor-not-allowed disabled:opacity-80 outline-hidden gap-[8px] flex justify-center items-center h-[38px] lg:h-[44px] rounded-[8px] bg-[#2B5CD3] ps-[14px] lg:ps-[20px] pe-[12px] lg:pe-[16px]"
+                  className={clsx(
+                    'text-white relative flex-1 lg:min-w-[160px] btnSub disabled:cursor-not-allowed disabled:opacity-80 outline-hidden gap-[8px] flex justify-center items-center h-[38px] lg:h-[44px] bg-[#2B5CD3] ps-[14px] lg:ps-[20px] pe-[12px] lg:pe-[16px]',
+                    dummy ? 'rounded-[8px]' : 'rounded-s-[8px]'
+                  )}
                 >
                   {loading && (
                     <div className="absolute left-[50%] top-[50%] translate-y-[-50%] translate-x-[-50%]">
@@ -1175,20 +1271,48 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                       ? t('schedule', 'Schedule')
                       : t('update', 'Update')}
                   </div>
-                  {!dummy && (
-                    <div className="flex justify-center items-center h-[20px] w-[20px] pt-[4px] arrow-change">
-                      <DropdownArrowSmallIcon className="group-hover:rotate-180 text-white" />
-                    </div>
-                  )}
                 </button>
 
+                {/* Split-button toggle: a real tap/keyboard target for the
+                    "Post now" option (was a hover-only reveal). */}
                 {!dummy && (
                   <button
-                    onClick={schedule('now')}
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={postNowMenuOpen}
+                    aria-label={t('more_publish_options', 'More publish options')}
                     disabled={
                       selectedIntegrations.length === 0 || loading || locked
                     }
-                    className="rounded-[8px] z-300 disabled:cursor-not-allowed disabled:opacity-80 hidden group-hover:flex absolute bottom-full left-[-12px] p-[12px] w-[206px] bg-newBgColorInner"
+                    onClick={() => {
+                      setSaveAsMenuOpen(false);
+                      setPostNowMenuOpen((o) => !o);
+                    }}
+                    className="text-white btnSub disabled:cursor-not-allowed disabled:opacity-80 outline-hidden flex justify-center items-center h-[38px] lg:h-[44px] w-[36px] lg:w-[40px] rounded-e-[8px] border-s border-white/20 bg-[#2B5CD3]"
+                  >
+                    <div className="flex justify-center items-center h-[20px] w-[20px] arrow-change">
+                      <DropdownArrowSmallIcon
+                        rotated={postNowMenuOpen}
+                        className="group-hover:rotate-180 text-white"
+                      />
+                    </div>
+                  </button>
+                )}
+
+                {!dummy && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPostNowMenuOpen(false);
+                      schedule('now')();
+                    }}
+                    disabled={
+                      selectedIntegrations.length === 0 || loading || locked
+                    }
+                    className={clsx(
+                      'rounded-[8px] z-300 disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-full left-[-12px] p-[12px] w-[206px] bg-newBgColorInner',
+                      postNowMenuOpen ? 'flex' : 'hidden group-hover:flex'
+                    )}
                   >
                     <div className="text-white rounded-[8px] bg-[#2b5cd3] h-[44px] w-full flex justify-center items-center post-now">
                       {t('post_now', 'Post now')}

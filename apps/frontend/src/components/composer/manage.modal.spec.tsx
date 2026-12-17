@@ -199,6 +199,7 @@ vi.mock('@copilotkit/react-ui', () => ({
 
 // Import AFTER mocks are registered.
 import { ManageModal } from './manage.modal';
+import { deleteDialog } from '@postmill-ai/react/helpers/delete.dialog';
 
 const PASSING_PREFLIGHT = {
   passed: true,
@@ -283,6 +284,7 @@ describe('ManageModal', () => {
       global: [{ id: 'g1', content: '<p>hi</p>', delay: 0, media: [] }],
       internal: [],
     };
+    (deleteDialog as any).mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -497,6 +499,58 @@ describe('ManageModal', () => {
     await waitFor(() => expect(postCalls()).toBe(1));
     // Preflight ran once (the initial run), not again on Proceed.
     expect(h.runPreflightImpl).toHaveBeenCalledTimes(1);
+  });
+
+  // Preflight fail-open: a preflight error must not silently skip the
+  // pre-publish check before a live post. Confirm → publish once.
+  it('preflight error asks before publishing; confirming publishes once', async () => {
+    (deleteDialog as any).mockResolvedValue(true);
+    h.runPreflightImpl = vi.fn(async () => null);
+
+    renderModal();
+    await act(async () => {
+      fireEvent.click(scheduleButton());
+    });
+
+    await waitFor(() => expect(postCalls()).toBe(1));
+    expect(deleteDialog).toHaveBeenCalled();
+  });
+
+  // Preflight fail-open: declining the confirm must NOT publish.
+  it('preflight error and the user declines → nothing is published', async () => {
+    (deleteDialog as any).mockResolvedValue(false);
+    h.runPreflightImpl = vi.fn(async () => null);
+
+    renderModal();
+    await act(async () => {
+      fireEvent.click(scheduleButton());
+    });
+
+    await waitFor(() => expect(deleteDialog).toHaveBeenCalled());
+    expect(postCalls()).toBe(0);
+    await waitFor(() =>
+      expect((scheduleButton() as HTMLButtonElement).disabled).toBe(false)
+    );
+  });
+
+  // Close affordance: the editor modal has no chrome close button, so an
+  // explicit Close must exist and invoke customClose.
+  it('Close button invokes customClose when there is no unsaved work', async () => {
+    h.state.global = [{ id: 'g1', content: '', delay: 0, media: [] }];
+    h.state.internal = [];
+    const customClose = vi.fn();
+    renderModal({ customClose });
+    fireEvent.click(screen.getByRole('button', { name: /close editor/i }));
+    await waitFor(() => expect(customClose).toHaveBeenCalled());
+  });
+
+  // Touch/keyboard: the Save-as dropdown must open on click (it was hover-only).
+  it('Save-as trigger toggles its menu open on click', () => {
+    renderModal();
+    const trigger = screen.getByRole('button', { name: 'Save as' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
   });
 
   // B4 — Assistant button must guide instead of silently no-op'ing when the

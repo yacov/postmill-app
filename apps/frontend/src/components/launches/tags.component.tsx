@@ -9,6 +9,7 @@ import { ColorPicker } from '@postmill-ai/react/form/color.picker';
 import { Button } from '@postmill-ai/react/form/button';
 import { uniqBy } from 'lodash';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
+import { useToaster } from '@postmill-ai/react/toaster/toaster';
 import { useClickOutside } from '@mantine/hooks';
 import clsx from 'clsx';
 import { useModals } from '@postmill-ai/frontend/components/layout/new-modal';
@@ -68,6 +69,7 @@ export const TagsComponentInner: FC<{
 }> = ({ initial, onChange, onTagColor, name, mutate, allTags: data }) => {
   const t = useT();
   const fetch = useFetch();
+  const toaster = useToaster();
   const [isOpen, setIsOpen] = useState(false);
   const [allowClose, setAllowClose] = useState(true);
   const [tagValue, setTagValue] = useState<any[]>(
@@ -153,9 +155,17 @@ export const TagsComponentInner: FC<{
         return;
       }
 
-      await fetch(`/posts/tags/${tag.id}`, {
+      const res = await fetch(`/posts/tags/${tag.id}`, {
         method: 'DELETE',
       });
+      if (!res.ok) {
+        // Surface the failure instead of silently leaving the tag in place.
+        toaster.show(t('tag_delete_failed', 'Failed to delete tag'), 'warning');
+        setTimeout(() => {
+          setAllowClose(true);
+        }, 500);
+        return;
+      }
 
       // Remove the tag from current selection if it was selected
       const modify = tagValue.filter((a) => a.id !== tag.id);
@@ -170,7 +180,7 @@ export const TagsComponentInner: FC<{
         setAllowClose(true);
       }, 500);
     },
-    [tagValue, emitSelection, mutate, fetch, modals, t]
+    [tagValue, emitSelection, mutate, fetch, modals, t, toaster]
   );
 
   return (
@@ -525,19 +535,26 @@ const ShowModal: FC<{
 
   const { close, tag, resolve, color: theColor, id } = props;
   const fetch = useFetch();
+  const toaster = useToaster();
   const [color, setColor] = useState<string>(theColor || '#942828');
   const [tagName, setTagName] = useState<string>(tag);
   const save = useCallback(async () => {
-    await fetch(id ? `/posts/tags/${id}` : '/posts/tags', {
+    const res = await fetch(id ? `/posts/tags/${id}` : '/posts/tags', {
       method: id ? 'PUT' : 'POST',
       body: JSON.stringify({
         name: tagName,
         color,
       }),
     });
+    if (!res.ok) {
+      // Keep the dialog open so the user can retry instead of believing the
+      // tag was saved when it was not.
+      toaster.show(t('tag_save_failed', 'Failed to save tag'), 'warning');
+      return;
+    }
     resolve(tagName);
     close();
-  }, [tagName, color, id, fetch, resolve, close]);
+  }, [tagName, color, id, fetch, resolve, close, toaster, t]);
   return (
     <div>
       <Input

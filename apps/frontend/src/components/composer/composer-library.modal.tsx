@@ -10,6 +10,7 @@ import React, {
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
 import useSWR from 'swr';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
+import { useToaster } from '@postmill-ai/react/toaster/toaster';
 import { OverflowTabs } from '@postmill-ai/frontend/components/ui/overflow-tabs';
 import { useLaunchStore } from '@postmill-ai/frontend/components/composer/store';
 import { useShallow } from 'zustand/react/shallow';
@@ -54,7 +55,12 @@ interface SignatureItem {
 }
 
 interface ComposerLibraryModalProps {
-  onLoadDraft: (group: string) => void;
+  /**
+   * Explicit draft-open handler (the standalone route page navigates). When
+   * omitted (the modal context), the draft is loaded in place as a starting
+   * point — navigating to /posts/post/[group] blanks out of a modal.
+   */
+  onLoadDraft?: (group: string) => void;
   onClose: () => void;
 }
 
@@ -91,6 +97,7 @@ export const ComposerLibraryModal: FC<ComposerLibraryModalProps> = ({
 }) => {
   const t = useT();
   const fetch = useFetch();
+  const toaster = useToaster();
   const [tab, setTab] = useState<Tab>('drafts');
   const [search, setSearch] = useState('');
 
@@ -280,11 +287,65 @@ export const ComposerLibraryModal: FC<ComposerLibraryModalProps> = ({
   );
 
   const loadDraft = useCallback(
-    (draft: DraftItem) => {
-      onLoadDraft(draft.group);
-      onClose();
+    async (draft: DraftItem) => {
+      // Explicit handler (route page) wins; it navigates to the draft.
+      if (onLoadDraft) {
+        onLoadDraft(draft.group);
+        onClose();
+        return;
+      }
+      // Modal context: load the draft's content in place as a starting point,
+      // mirroring applyTemplate. (The old fallback pushed /posts/post/[group],
+      // which renders a blank screen when pushed out of a modal.)
+      try {
+        const res = await fetch(`/posts/group/${draft.group}`);
+        if (!res.ok) throw new Error('failed_to_load_draft');
+        const data = await res.json();
+        const posts = data?.posts || [];
+        reset();
+        const integration = integrations.find((i) => i.id === data?.integration);
+        if (integration) {
+          addOrRemoveSelectedIntegration(integration, data?.settings || {});
+        }
+        const values = posts.map((p: any) => ({
+          id: makeId(10),
+          content:
+            (p.content || '').indexOf('<p>') > -1
+              ? p.content
+              : (p.content || '')
+                  .split('\n')
+                  .map((line: string) => `<p>${line}</p>`)
+                  .join(''),
+          delay: p.delay || 0,
+          media: (p.image || p.media || []).map((m: any) => ({
+            id: m.id,
+            path: m.path,
+            thumbnail: m.thumbnail,
+          })),
+        }));
+        setGlobalValue(
+          values.length
+            ? values
+            : [{ content: '', id: makeId(10), delay: 0, media: [] }]
+        );
+        setCurrent('global');
+        onClose();
+      } catch {
+        toaster.show(t('draft_load_failed', 'Failed to load draft'), 'warning');
+      }
     },
-    [onLoadDraft, onClose]
+    [
+      onLoadDraft,
+      onClose,
+      fetch,
+      integrations,
+      reset,
+      addOrRemoveSelectedIntegration,
+      setGlobalValue,
+      setCurrent,
+      toaster,
+      t,
+    ]
   );
 
   const isLoading =
