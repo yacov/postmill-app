@@ -992,6 +992,93 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     return { read: true, reply: true, like: true };
   }
 
+  // ── QAI engagement bridge ─────────────────────────────────────────────────
+  // LinkedIn gives no self-serve API to read comments on a PERSONAL profile's posts, so for personal
+  // channels we route read+reply through our own tools service (qai-helper-tools): reads come from
+  // notification-email engagement rows, replies post via the member write. Company Pages and any
+  // app without the tools env fall through to the native socialActions path below, unchanged.
+  private qaiTools(): { base: string; key: string } | null {
+    const base = process.env.LINKEDIN_TOOLS_BASE_URL;
+    const key = process.env.LINKEDIN_TOOLS_KEY;
+    return base && key ? { base: base.replace(/\/$/, ''), key } : null;
+  }
+
+  /** Map a connected LinkedIn integration to a tools person key (yakov/alex) via LINKEDIN_TOOLS_PERSON_MAP
+   *  (JSON keyed by internalId and/or lowercased display name). null = not a bridged channel → native path. */
+  private qaiPerson(integration: Integration | undefined): string | null {
+    let map: Record<string, string> = {};
+    try { map = JSON.parse(process.env.LINKEDIN_TOOLS_PERSON_MAP || '{}'); } catch { map = {}; }
+    const byId = integration?.internalId ? map[integration.internalId] : undefined;
+    if (byId) return byId;
+    const name = (integration?.name || '').trim().toLowerCase();
+    return (name && map[name]) || null;
+  }
+
+  private async qaiFetchComments(
+    postId: string,
+    integration: Integration | undefined
+  ): Promise<{ comments: SocialCommentDTO[]; nextCursor?: string } | null> {
+    const tools = this.qaiTools();
+    if (!tools || this.isCompanyContext) return null;
+    const person = this.qaiPerson(integration);
+    if (!person) return null;
+    try {
+      const res = await this.fetch(
+        `${tools.base}/api/linkedin/engagement?person=${encodeURIComponent(person)}&postUrn=${encodeURIComponent(postId)}`,
+        { headers: { Authorization: `Bearer ${tools.key}` } }
+      );
+      if (!res.ok) { this.logger.error(`QAI fetchComments ${res.status}`); return { comments: [] }; }
+      const body = (await res.json()) as any;
+      const comments: SocialCommentDTO[] = (body?.items ?? []).map((r: any) => ({
+        platformCommentId: String(r.ref),
+        author: { id: String(r.ref), name: r.from_name || 'LinkedIn', profileUrl: r.link || undefined },
+        content: r.snippet || '',
+        createdAt: r.item_at || new Date().toISOString(),
+        raw: r,
+      }));
+      return { comments, nextCursor: undefined };
+    } catch (err) {
+      // The native path 403s for a personal channel, so empty (not a throw) is the honest result here.
+      this.logger.error(`QAI fetchComments error: ${(err as Error)?.message || String(err)}`);
+      return { comments: [] };
+    }
+  }
+
+  private async qaiReplyToComment(
+    postId: string,
+    parentCommentId: string,
+    message: string,
+    integration: Integration
+  ): Promise<SocialCommentDTO | null> {
+    const tools = this.qaiTools();
+    if (!tools || this.isCompanyContext) return null;
+    const person = this.qaiPerson(integration);
+    if (!person) return null;
+    const res = await this.fetch(`${tools.base}/api/linkedin/comment`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tools.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ person, targetUrn: postId, text: message }),
+    });
+    const body = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok || !body?.ok) throw new Error(`QAI reply failed: ${body?.error || res.status}`);
+    if (parentCommentId) {   // parentCommentId is our engagement ref (platformCommentId) — mark it handled
+      try {
+        await this.fetch(`${tools.base}/api/linkedin/engagement`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tools.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ person, ref: parentCommentId, status: 'sent' }),
+        });
+      } catch (err) { this.logger.error(`QAI resolve error: ${(err as Error)?.message || String(err)}`); }
+    }
+    return {
+      platformCommentId: body.commentUrn || '',
+      parentPlatformCommentId: parentCommentId,
+      author: { id: integration.internalId, name: integration.name, username: integration.profile, picture: integration.picture },
+      content: message,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
   async fetchComments(
     id: string,
     accessToken: string,
@@ -999,6 +1086,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     cursor: string | undefined,
     _integration: Integration
   ): Promise<{ comments: SocialCommentDTO[]; nextCursor?: string }> {
+    const viaTools = await this.qaiFetchComments(postId, _integration);
+    if (viaTools) return viaTools;
     try {
       const start = cursor ? parseInt(cursor, 10) : 0;
 
@@ -1068,6 +1157,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     message: string,
     integration: Integration
   ) {
+    const viaTools = await this.qaiReplyToComment(postId, parentCommentId, message, integration);
+    if (viaTools) return viaTools;
     try {
       const objectUrn = parentCommentId
         ? `urn:li:comment:(${postId},${parentCommentId})`
