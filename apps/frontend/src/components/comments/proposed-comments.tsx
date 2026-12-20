@@ -126,9 +126,11 @@ export const ProposedComments: FC = () => {
     setBusy(true);
     setActionError(null);
     try {
+      // No 'content-type' header: customFetch already sets 'Content-Type: application/json'.
+      // A duplicate case-variant key collapses to "application/json, application/json",
+      // which express.json() won't parse (the body is then dropped server-side).
       const res = await fetch(`/li-comments/${cardId}/stage`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ stage, note }),
       });
       const body = await res.json().catch(() => ({} as { ok?: boolean; reason?: string; error?: string }));

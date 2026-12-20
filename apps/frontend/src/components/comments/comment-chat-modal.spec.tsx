@@ -57,6 +57,16 @@ describe('CommentChatModal', () => {
     await waitFor(() => expect(screen.getByText(/Как насчёт короче/)).toBeTruthy());
   });
 
+  it('does NOT set its own content-type header (customFetch adds it; a duplicate breaks body parsing)', async () => {
+    renderModal();
+    fireEvent.change(screen.getByRole('textbox', { name: /message/i }), { target: { value: 'go' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const opts = (fetchMock.mock.calls[0][1] || {}) as any;
+    const headerKeys = Object.keys(opts.headers || {}).map((k) => k.toLowerCase());
+    expect(headerKeys).not.toContain('content-type');
+  });
+
   it('sends the whole conversation (message array) each turn', async () => {
     renderModal();
     const input = screen.getByRole('textbox', { name: /message/i }) as HTMLTextAreaElement;

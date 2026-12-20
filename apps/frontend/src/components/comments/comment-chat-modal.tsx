@@ -53,9 +53,12 @@ export const CommentChatModal: FC<{
     setUsedNote(false);
     const wantRefresh = refresh;
     try {
+      // NOTE: do not set a 'content-type' header here. useFetch()/customFetch already
+      // adds 'Content-Type: application/json'; adding a second case-variant key collapses
+      // to "application/json, application/json", which express.json() won't parse — the
+      // backend then sees an empty body (messages dropped). Let customFetch set it.
       const res = await fetch(`/li-comments/${cardId}/chat`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           messages: next.map(({ role, content }) => ({ role, content })),
           refresh: wantRefresh,
