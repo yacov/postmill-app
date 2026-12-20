@@ -26,12 +26,25 @@ export interface ProposedCard {
   draft_comment?: string;
   post_url?: string;
   review?: boolean;
+  lead_stage?: string | null;
+  lead_stage_at?: string;
+  lead_note?: string;
 }
 
 interface ListResponse {
   cards: ProposedCard[];
-  postedToday: number;
+  postedToday?: number;
 }
+
+/** The lean lead-stage funnel (phase 1). Keep in sync with the Helper's LEAD_STAGES + migration 006. */
+const LEAD_STAGES: { key: string; label: string }[] = [
+  { key: 'commented', label: 'Commented' },
+  { key: 'engaged', label: 'Engaged' },
+  { key: 'conversation', label: 'In conversation' },
+  { key: 'opportunity', label: 'Opportunity' },
+  { key: 'won', label: 'Won' },
+  { key: 'lost', label: 'Lost' },
+];
 
 /**
  * Tab 2 of /replies — the proposed LinkedIn comments (li_comment_cards, status new, this user's
@@ -42,8 +55,14 @@ interface ListResponse {
 export const ProposedComments: FC = () => {
   const t = useT();
   const fetch = useFetch();
+  // view: 'new' = the daily proposed queue (status new); 'pipeline' = all tracked leads; else one stage.
+  const [view, setView] = useState<string>('new');
+  const listKey =
+    view === 'new'
+      ? '/li-comments'
+      : `/li-comments/pipeline${view === 'pipeline' ? '' : `?stage=${encodeURIComponent(view)}`}`;
   const { data, isLoading, error, mutate } = useSWR<ListResponse>(
-    '/li-comments',
+    listKey,
     async (key: string) => {
       const res = await fetch(key);
       if (!res.ok) throw new Error('Failed to load proposed comments');
@@ -55,6 +74,7 @@ export const ProposedComments: FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reviewOnly, setReviewOnly] = useState(false);
   const [draft, setDraft] = useState('');
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -67,9 +87,10 @@ export const ProposedComments: FC = () => {
     [cards, selectedId]
   );
 
-  // Keep the editable draft synced to whichever card is selected; clear any stale action error.
+  // Keep the editable draft + next-action note synced to whichever card is selected; clear stale errors.
   useEffect(() => {
     setDraft(selected?.draft_comment || '');
+    setNote(selected?.lead_note || '');
     setActionError(null);
   }, [selected?.card_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -89,6 +110,29 @@ export const ProposedComments: FC = () => {
         setActionError(
           body?.reason || body?.error || t('proposed_comments.action_failed', 'Could not update — refreshing')
         );
+        mutate();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Set the lead STAGE (pipeline). Internal tracking — a 4xx refusal (e.g. bad-stage) shows feedback and
+  // resyncs; it never silently "succeeds". The next-action note travels with the stage write.
+  const setStage = async (cardId: string, stage: string | null) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const res = await fetch(`/li-comments/${cardId}/stage`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ stage, note }),
+      });
+      const body = await res.json().catch(() => ({} as { ok?: boolean; reason?: string; error?: string }));
+      if (res.ok && body?.ok) {
+        mutate();
+      } else {
+        setActionError(body?.reason || body?.error || t('proposed_comments.action_failed', 'Could not update — refreshing'));
         mutate();
       }
     } finally {
@@ -130,11 +174,31 @@ export const ProposedComments: FC = () => {
 
   return (
     <div className="flex flex-col gap-[12px] min-w-0">
-      <div className="flex items-center justify-between">
-        <span className="text-[13px] text-newTableText">
-          {cards.length} {t('proposed_comments.proposed', 'proposed')} · {data?.postedToday ?? 0}{' '}
-          {t('proposed_comments.posted_today', 'posted today')}
-        </span>
+      <div className="flex items-center justify-between gap-[8px] flex-wrap">
+        <div className="flex items-center gap-[8px]">
+          <select
+            aria-label={t('proposed_comments.view', 'View')}
+            value={view}
+            onChange={(e) => {
+              setView(e.target.value);
+              setSelectedId(null);
+            }}
+            className="text-[12px] bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[8px] py-[5px] text-textColor"
+          >
+            <option value="new">{t('proposed_comments.view_new', 'New queue')}</option>
+            <option value="pipeline">{t('proposed_comments.view_pipeline', 'Pipeline: all')}</option>
+            {LEAD_STAGES.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <span className="text-[13px] text-newTableText">
+            {view === 'new'
+              ? `${cards.length} ${t('proposed_comments.proposed', 'proposed')} · ${data?.postedToday ?? 0} ${t('proposed_comments.posted_today', 'posted today')}`
+              : `${cards.length} ${t('proposed_comments.in_pipeline', 'in pipeline')}`}
+          </span>
+        </div>
         <label className="flex items-center gap-[6px] text-[12px] text-newTableText cursor-pointer select-none">
           <input type="checkbox" checked={reviewOnly} onChange={(e) => setReviewOnly(e.target.checked)} />
           {t('proposed_comments.review_only', 'Needs review only')}
@@ -208,6 +272,7 @@ export const ProposedComments: FC = () => {
                 ✍️ {t('proposed_comments.draft', 'Draft')} (EN):
               </label>
               <textarea
+                aria-label={t('proposed_comments.draft', 'Draft')}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 rows={4}
@@ -235,6 +300,47 @@ export const ProposedComments: FC = () => {
                   {t('proposed_comments.skip', 'Skip')}
                 </button>
               </div>
+
+              {/* lead-stage pipeline (phase 1): advance a commented lead toward a contract */}
+              <div className="flex flex-col gap-[6px] pt-[6px] border-t border-newTableBorder">
+                <span className="text-[12px] text-newTableText">
+                  📊 {t('proposed_comments.stage', 'Lead stage')}
+                </span>
+                <div className="flex items-center gap-[6px] flex-wrap">
+                  {LEAD_STAGES.map((s) => (
+                    <button
+                      key={s.key}
+                      onClick={() => setStage(selected.card_id, s.key)}
+                      disabled={busy}
+                      aria-pressed={selected.lead_stage === s.key}
+                      className={`px-[10px] py-[6px] text-[12px] rounded-[8px] border disabled:opacity-50 ${
+                        selected.lead_stage === s.key
+                          ? 'border-btnPrimary bg-boxFocused text-textColor'
+                          : 'border-newTableBorder text-newTableText hover:bg-boxFocused'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                  {selected.lead_stage && (
+                    <button
+                      onClick={() => setStage(selected.card_id, null)}
+                      disabled={busy}
+                      className="px-[10px] py-[6px] text-[12px] rounded-[8px] border border-newTableBorder text-newTableText hover:bg-boxFocused disabled:opacity-50"
+                    >
+                      {t('proposed_comments.remove_stage', 'Remove')}
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder={t('proposed_comments.next_action', 'Next action… (saved with the stage)')}
+                  className="w-full p-[8px] rounded-[8px] bg-newBgColor border border-newTableBorder text-[13px] text-textColor outline-hidden focus:border-btnPrimary"
+                />
+              </div>
+
               {actionError && (
                 <div className="text-[12px] text-red-500" role="alert">
                   {actionError}

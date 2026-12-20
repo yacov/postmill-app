@@ -1,4 +1,4 @@
-import { BadGatewayException, Controller, ForbiddenException, Get, Param, Post } from '@nestjs/common';
+import { BadGatewayException, Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
 import { GetUserFromRequest } from '@postmill-ai/nestjs-libraries/user/user.from.request';
 import { User } from '@prisma/client';
 
@@ -27,7 +27,14 @@ export function resolvePerson(email: string | undefined, rawMap: string | undefi
 export class LiCommentsController {
   private async callBridge(
     method: 'GET' | 'POST',
-    opts: { person: string; action?: 'skip' | 'mark_posted'; cardId?: string },
+    opts: {
+      person: string;
+      action?: 'skip' | 'mark_posted' | 'set_stage';
+      cardId?: string;
+      stage?: string | null;
+      note?: string;
+      kind?: 'comments' | 'pipeline';
+    },
   ): Promise<{ status: number; body: unknown }> {
     const base = process.env.LI_BRIDGE_BASE;
     const key = process.env.LI_BRIDGE_KEY;
@@ -35,15 +42,18 @@ export class LiCommentsController {
     let url: string;
     let init: RequestInit;
     if (method === 'GET') {
-      url = `${base}/api/li_bridge?kind=comments&person=${encodeURIComponent(opts.person)}`;
+      const kind = opts.kind ?? 'comments';
+      url = `${base}/api/li_bridge?kind=${kind}&person=${encodeURIComponent(opts.person)}`;
+      if (kind === 'pipeline' && opts.stage) url += `&stage=${encodeURIComponent(opts.stage)}`;
       init = { method, headers: { 'x-li-bridge-key': key } };
     } else {
+      const payload: Record<string, unknown> = { kind: 'comment', person: opts.person, action: opts.action, cardId: opts.cardId };
+      if (opts.action === 'set_stage') {
+        payload.stage = opts.stage ?? null;
+        if (opts.note !== undefined) payload.note = opts.note;
+      }
       url = `${base}/api/li_bridge`;
-      init = {
-        method,
-        headers: { 'x-li-bridge-key': key, 'content-type': 'application/json' },
-        body: JSON.stringify({ kind: 'comment', person: opts.person, action: opts.action, cardId: opts.cardId }),
-      };
+      init = { method, headers: { 'x-li-bridge-key': key, 'content-type': 'application/json' }, body: JSON.stringify(payload) };
     }
     const res = await fetch(url, init);
     const body = await res.json().catch(() => ({}));
@@ -60,6 +70,16 @@ export class LiCommentsController {
     return body;
   }
 
+  /** Lead-stage pipeline (phase 1): the mapped user's cards with a lead_stage set, optionally one stage. */
+  @Get('/pipeline')
+  async pipeline(@Query('stage') stage: string | undefined, @GetUserFromRequest() user: User): Promise<unknown> {
+    const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
+    if (!person) return { cards: [] };
+    const { status, body } = await this.callBridge('GET', { person, kind: 'pipeline', stage });
+    if (status < 200 || status >= 300) throw new BadGatewayException(`li bridge responded ${status}`);
+    return body;
+  }
+
   @Post('/:cardId/skip')
   async skip(@Param('cardId') cardId: string, @GetUserFromRequest() user: User): Promise<unknown> {
     return this.act(user, cardId, 'skip');
@@ -68,6 +88,23 @@ export class LiCommentsController {
   @Post('/:cardId/mark-posted')
   async markPosted(@Param('cardId') cardId: string, @GetUserFromRequest() user: User): Promise<unknown> {
     return this.act(user, cardId, 'mark_posted');
+  }
+
+  /**
+   * Set a card's lead STAGE (pipeline). Internal tracking, not an arming act. A 4xx refusal (e.g. 400
+   * bad-stage) is returned so the UI can show it; only a 5xx (bridge down) throws.
+   */
+  @Post('/:cardId/stage')
+  async setStage(
+    @Param('cardId') cardId: string,
+    @Body() dto: { stage: string | null; note?: string },
+    @GetUserFromRequest() user: User,
+  ): Promise<unknown> {
+    const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
+    if (!person) throw new ForbiddenException('not authorized for li comments');
+    const { status, body } = await this.callBridge('POST', { person, action: 'set_stage', cardId, stage: dto?.stage ?? null, note: dto?.note });
+    if (status >= 500) throw new BadGatewayException(`li bridge responded ${status}`);
+    return body;
   }
 
   private async act(user: User, cardId: string, action: 'skip' | 'mark_posted'): Promise<unknown> {

@@ -54,7 +54,7 @@ describe('ProposedComments', () => {
 
   it('Open on LinkedIn copies the EDITED draft and opens the post', async () => {
     render(<ProposedComments />);
-    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    const box = screen.getByRole('textbox', { name: /draft/i }) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'edited comment text' } });
     fireEvent.click(screen.getByText(/Open on LinkedIn/i));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('edited comment text');
@@ -88,5 +88,53 @@ describe('ProposedComments', () => {
     await waitFor(() => expect(screen.getByText(/not-new/i)).toBeTruthy());
     // ...and the list is re-fetched so the stale (already-acted) card drops.
     expect(mutateSpy).toHaveBeenCalled();
+  });
+
+  // --- lead-stage pipeline (phase 1) ---
+
+  it('renders the lead-stage control with the card\'s current stage marked active', () => {
+    swrState = { data: { cards: [{ ...card, lead_stage: 'engaged' }], postedToday: 2 }, isLoading: false, error: undefined };
+    render(<ProposedComments />);
+    expect(screen.getByRole('button', { name: 'Engaged' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Won' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('clicking a stage button POSTs stage + next-action note to the stage route and revalidates', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, leadStage: 'engaged' }) });
+    render(<ProposedComments />);
+    fireEvent.change(screen.getByPlaceholderText(/Next action/i), { target: { value: 'ping Monday' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Engaged' }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/stage'));
+      expect(call).toBeTruthy();
+      expect(call![0]).toBe('/li-comments/c1/stage');
+      expect(JSON.parse(call![1].body)).toMatchObject({ stage: 'engaged', note: 'ping Monday' });
+    });
+    expect(mutateSpy).toHaveBeenCalled();
+  });
+
+  it('Remove clears the stage (sends stage: null) when a card is in the pipeline', async () => {
+    swrState = { data: { cards: [{ ...card, lead_stage: 'won' }], postedToday: 0 }, isLoading: false, error: undefined };
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, leadStage: null }) });
+    render(<ProposedComments />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/stage'));
+      expect(JSON.parse(call![1].body).stage).toBeNull();
+    });
+  });
+
+  it('a refused stage change surfaces feedback and resyncs', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ ok: false, reason: 'bad-stage' }) });
+    render(<ProposedComments />);
+    fireEvent.click(screen.getByRole('button', { name: 'Won' }));
+    await waitFor(() => expect(screen.getByText(/bad-stage/i)).toBeTruthy());
+    expect(mutateSpy).toHaveBeenCalled();
+  });
+
+  it('switching the view to a pipeline stage changes the header to pipeline mode', () => {
+    render(<ProposedComments />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'engaged' } });
+    expect(screen.getByText(/in pipeline/i)).toBeTruthy();
   });
 });

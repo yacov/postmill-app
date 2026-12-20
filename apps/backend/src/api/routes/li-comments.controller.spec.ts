@@ -99,4 +99,69 @@ describe('LiCommentsController', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(ctrl.skip('c1', yakov)).rejects.toMatchObject({ message: expect.not.stringContaining(KEY) });
   });
+
+  // --- lead-stage pipeline (phase 1) ---
+
+  it('GET /pipeline lists the mapped user\'s pipeline cards, passing kind=pipeline + stage + key', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ cards: [{ card_id: 'c1', lead_stage: 'engaged' }] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.pipeline('engaged', yakov);
+    expect(r).toEqual({ cards: [{ card_id: 'c1', lead_stage: 'engaged' }] });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('kind=pipeline');
+    expect(url).toContain('person=yakov');
+    expect(url).toContain('stage=engaged');
+    expect(init.headers['x-li-bridge-key']).toBe(KEY);
+  });
+
+  it('GET /pipeline without a stage omits the stage param (whole pipeline)', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ cards: [] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await ctrl.pipeline(undefined, yakov);
+    expect(fetchMock.mock.calls[0][0]).not.toContain('stage=');
+  });
+
+  it('GET /pipeline for an UNMAPPED user -> empty, bridge NOT called (per-user gate)', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.pipeline(undefined, stranger);
+    expect(r).toEqual({ cards: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('POST /stage posts action set_stage + stage + note + derived person (never from the request)', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, leadStage: 'engaged' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.setStage('c1', { stage: 'engaged', note: 'they replied' }, yakov);
+    expect(r).toEqual({ ok: true, leadStage: 'engaged' });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ kind: 'comment', action: 'set_stage', cardId: 'c1', person: 'yakov', stage: 'engaged', note: 'they replied' });
+  });
+
+  it('POST /stage with stage null (clear) sends stage: null', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, leadStage: null }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await ctrl.setStage('c1', { stage: null }, yakov);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).stage).toBeNull();
+  });
+
+  it('POST /stage for an UNMAPPED user -> throws (403), bridge NOT called', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.setStage('c1', { stage: 'won' }, stranger)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('POST /stage: a bridge 400 bad-stage is RETURNED not thrown, so the UI can surface it', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 400, json: async () => ({ ok: false, reason: 'bad-stage' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.setStage('c1', { stage: 'nope' }, yakov);
+    expect(r).toEqual({ ok: false, reason: 'bad-stage' });
+  });
+
+  it('POST /stage: a bridge 5xx still throws BadGateway', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.setStage('c1', { stage: 'won' }, yakov)).rejects.toMatchObject({ message: expect.not.stringContaining(KEY) });
+  });
 });
