@@ -35,6 +35,7 @@ export class LiCommentsController {
       note?: string;
       kind?: 'comments' | 'pipeline';
       chat?: { messages: { role: string; content: string }[]; refresh?: boolean };
+      prefetch?: boolean;
     },
   ): Promise<{ status: number; body: unknown }> {
     const base = process.env.LI_BRIDGE_BASE;
@@ -49,7 +50,9 @@ export class LiCommentsController {
       init = { method, headers: { 'x-li-bridge-key': key } };
     } else {
       let payload: Record<string, unknown>;
-      if (opts.chat) {
+      if (opts.prefetch) {
+        payload = { kind: 'comment_prefetch', person: opts.person, cardId: opts.cardId };
+      } else if (opts.chat) {
         payload = { kind: 'comment_chat', person: opts.person, cardId: opts.cardId, messages: opts.chat.messages ?? [], refresh: !!opts.chat.refresh };
       } else {
         payload = { kind: 'comment', person: opts.person, action: opts.action, cardId: opts.cardId };
@@ -130,6 +133,20 @@ export class LiCommentsController {
     // The bridge always answers with an {ok, ...} envelope — including graceful failures it wants
     // the user to see ("the model is busy, try again"). Surface that envelope so the modal shows the
     // real message. Only a response with no envelope (a crashed/unreachable bridge) is a BadGateway.
+    if (body && typeof body === 'object' && 'ok' in (body as Record<string, unknown>)) return body;
+    throw new BadGatewayException(`li bridge responded ${status}`);
+  }
+
+  /**
+   * On-open cache warm. The modal fires this (fire-and-forget) when it opens so the first "re-read" is an
+   * instant, free cache hit. Cache-aware + best-effort: a non-5xx envelope is returned; only a crashed
+   * bridge throws. No model call.
+   */
+  @Post('/:cardId/prefetch')
+  async prefetch(@Param('cardId') cardId: string, @GetUserFromRequest() user: User): Promise<unknown> {
+    const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
+    if (!person) throw new ForbiddenException('not authorized for li comments');
+    const { status, body } = await this.callBridge('POST', { person, cardId, prefetch: true });
     if (body && typeof body === 'object' && 'ok' in (body as Record<string, unknown>)) return body;
     throw new BadGatewayException(`li bridge responded ${status}`);
   }

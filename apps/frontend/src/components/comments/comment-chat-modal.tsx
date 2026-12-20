@@ -1,6 +1,6 @@
 'use client';
 
-import React, { FC, useState } from 'react';
+import React, { FC, useEffect, useState } from 'react';
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
 
@@ -41,6 +41,33 @@ export const CommentChatModal: FC<{
   const [err, setErr] = useState<string | null>(null);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [usedNote, setUsedNote] = useState(false);
+
+  // On open, warm the live-comments cache (fire-and-forget) so the first "Re-read" is instant + free.
+  // No 'content-type' header: it's a bodyless POST and customFetch sets the header itself. A failure is
+  // harmless — the refresh turn can still re-pull on its own.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/li-comments/${cardId}/prefetch`, { method: 'POST' });
+        const body = await res.json().catch(() => ({} as { ok?: boolean; refreshed?: RefreshInfo & { cached?: boolean } }));
+        const info = body?.refreshed as (RefreshInfo & { cached?: boolean }) | undefined;
+        if (!cancelled && res.ok && body?.ok && info && !info.error) {
+          setRefreshNote(
+            info.cached
+              ? t('comment_chat.cache_ready', 'Latest comments ready')
+              : `${t('comment_chat.refreshed', 'Re-read from LinkedIn')}: ${info.count ?? 0}`,
+          );
+        }
+      } catch {
+        /* best-effort prefetch — ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardId]);
 
   const send = async () => {
     const text = input.trim();

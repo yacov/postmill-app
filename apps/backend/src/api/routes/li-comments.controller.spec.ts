@@ -206,4 +206,23 @@ describe('LiCommentsController', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(ctrl.chat('c1', { messages: [{ role: 'user', content: 'x' }] }, yakov)).rejects.toThrow();
   });
+
+  // --- on-open prefetch (cache warm) ---
+
+  it('POST /prefetch posts kind=comment_prefetch with the derived person (no messages, no model)', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, refreshed: { count: 3, cached: false, provider: 'socialcrawl' } }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.prefetch('c1', yakov);
+    expect(r).toMatchObject({ ok: true, refreshed: { count: 3 } });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ kind: 'comment_prefetch', cardId: 'c1', person: 'yakov' });
+    expect(body.messages).toBeUndefined();
+  });
+
+  it('POST /prefetch for an UNMAPPED user -> throws, bridge NOT called', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.prefetch('c1', stranger)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
