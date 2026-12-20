@@ -127,8 +127,11 @@ export class LiCommentsController {
     const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
     if (!person) throw new ForbiddenException('not authorized for li comments');
     const { status, body } = await this.callBridge('POST', { person, cardId, chat: { messages: dto?.messages ?? [], refresh: dto?.refresh } });
-    if (status >= 500) throw new BadGatewayException(`li bridge responded ${status}`);
-    return body;
+    // The bridge always answers with an {ok, ...} envelope — including graceful failures it wants
+    // the user to see ("the model is busy, try again"). Surface that envelope so the modal shows the
+    // real message. Only a response with no envelope (a crashed/unreachable bridge) is a BadGateway.
+    if (body && typeof body === 'object' && 'ok' in (body as Record<string, unknown>)) return body;
+    throw new BadGatewayException(`li bridge responded ${status}`);
   }
 
   private async act(user: User, cardId: string, action: 'skip' | 'mark_posted'): Promise<unknown> {

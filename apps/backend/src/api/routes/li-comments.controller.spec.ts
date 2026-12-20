@@ -191,8 +191,18 @@ describe('LiCommentsController', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('POST /chat: a bridge 5xx (model failure) throws BadGateway', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: false, status: 502, json: async () => ({ ok: false }) }));
+  it('POST /chat: a bridge 5xx WITH an {ok:false,error} envelope is surfaced to the modal (not masked as Bad Gateway)', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false, status: 502,
+      json: async () => ({ ok: false, error: 'The model is busy right now — please try again in a moment.' }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const body = await ctrl.chat('c1', { messages: [{ role: 'user', content: 'x' }] }, yakov);
+    expect(body).toMatchObject({ ok: false, error: expect.stringMatching(/try again/i) });
+  });
+
+  it('POST /chat: a crashed/unreachable bridge (no {ok} envelope) throws BadGateway', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 502, json: async () => ({}) }));
     vi.stubGlobal('fetch', fetchMock);
     await expect(ctrl.chat('c1', { messages: [{ role: 'user', content: 'x' }] }, yakov)).rejects.toThrow();
   });

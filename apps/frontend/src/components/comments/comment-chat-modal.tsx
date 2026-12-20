@@ -14,6 +14,7 @@ interface RefreshInfo {
   count?: number;
   charge?: unknown;
   error?: string;
+  degraded?: boolean; // the refresh ran, but the answer didn't use the fresh comments (model retry)
 }
 
 /**
@@ -72,10 +73,13 @@ export const CommentChatModal: FC<{
         ]);
         const refreshed: RefreshInfo | null = body.refreshed || null;
         if (refreshed) {
+          const base = `${t('comment_chat.refreshed', 'Re-read from LinkedIn')}: ${refreshed.count ?? 0}`;
           setRefreshNote(
             refreshed.error
               ? t('comment_chat.refresh_failed', 'Could not re-read from LinkedIn')
-              : `${t('comment_chat.refreshed', 'Re-read from LinkedIn')}: ${refreshed.count ?? 0}`,
+              : refreshed.degraded
+                ? `${base} — ${t('comment_chat.degraded', 'answered without them this time (model retry)')}`
+                : base,
           );
         }
         setRefresh(false); // one-shot: refresh applies only to the turn that requested it
