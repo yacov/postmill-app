@@ -25,10 +25,10 @@ export function resolvePerson(email: string | undefined, rawMap: string | undefi
  */
 @Controller('/li-comments')
 export class LiCommentsController {
-  private async bridge(
+  private async callBridge(
     method: 'GET' | 'POST',
     opts: { person: string; action?: 'skip' | 'mark_posted'; cardId?: string },
-  ): Promise<unknown> {
+  ): Promise<{ status: number; body: unknown }> {
     const base = process.env.LI_BRIDGE_BASE;
     const key = process.env.LI_BRIDGE_KEY;
     if (!base || !key) throw new BadGatewayException('li bridge not configured');
@@ -46,15 +46,18 @@ export class LiCommentsController {
       };
     }
     const res = await fetch(url, init);
-    if (!res.ok) throw new BadGatewayException(`li bridge responded ${res.status}`);
-    return res.json();
+    const body = await res.json().catch(() => ({}));
+    return { status: res.status, body };
   }
 
   @Get()
   async list(@GetUserFromRequest() user: User): Promise<unknown> {
     const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
     if (!person) return { cards: [], postedToday: 0 };
-    return this.bridge('GET', { person });
+    const { status, body } = await this.callBridge('GET', { person });
+    // A list that didn't come back cleanly is an error, not data -> surfaces as the UI's error state.
+    if (status < 200 || status >= 300) throw new BadGatewayException(`li bridge responded ${status}`);
+    return body;
   }
 
   @Post('/:cardId/skip')
@@ -70,6 +73,11 @@ export class LiCommentsController {
   private async act(user: User, cardId: string, action: 'skip' | 'mark_posted'): Promise<unknown> {
     const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
     if (!person) throw new ForbiddenException('not authorized for li comments');
-    return this.bridge('POST', { person, action, cardId });
+    const { status, body } = await this.callBridge('POST', { person, action, cardId });
+    // 5xx = the bridge itself is down -> real error. A 4xx (e.g. 409 {ok:false,reason:'not-new'}
+    // when a card is already sent/skipped) is a meaningful refusal: return it so the UI can show it
+    // and resync, rather than collapsing it into an opaque 502.
+    if (status >= 500) throw new BadGatewayException(`li bridge responded ${status}`);
+    return body;
   }
 }

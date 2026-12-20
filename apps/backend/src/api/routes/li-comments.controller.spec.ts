@@ -40,7 +40,7 @@ describe('LiCommentsController', () => {
   });
 
   it('GET lists the mapped user\'s cards, passing their person + the key header', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ cards: [{ card_id: 'c1' }], postedToday: 2 }) }));
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ cards: [{ card_id: 'c1' }], postedToday: 2 }) }));
     vi.stubGlobal('fetch', fetchMock);
     const r = await ctrl.list(yakov);
     expect(r).toEqual({ cards: [{ card_id: 'c1' }], postedToday: 2 });
@@ -59,7 +59,7 @@ describe('LiCommentsController', () => {
   });
 
   it('POST skip for a mapped user posts action + derived person (never from the request)', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, status: 'skipped' }) }));
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, status: 'skipped' }) }));
     vi.stubGlobal('fetch', fetchMock);
     const r = await ctrl.skip('c1', yakov);
     expect(r).toEqual({ ok: true, status: 'skipped' });
@@ -68,7 +68,7 @@ describe('LiCommentsController', () => {
   });
 
   it('POST mark-posted maps to action mark_posted', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, status: 'sent' }) }));
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, status: 'sent' }) }));
     vi.stubGlobal('fetch', fetchMock);
     await ctrl.markPosted('c1', yakov);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).action).toBe('mark_posted');
@@ -85,5 +85,18 @@ describe('LiCommentsController', () => {
     const fetchMock = vi.fn(async () => ({ ok: false, status: 502, json: async () => ({}) }));
     vi.stubGlobal('fetch', fetchMock);
     await expect(ctrl.list(yakov)).rejects.toMatchObject({ message: expect.not.stringContaining(KEY) });
+  });
+
+  it('POST: a bridge 409 refusal (already acted) is RETURNED, not thrown, so the UI can surface it', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ ok: false, reason: 'not-new' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.skip('c1', yakov);
+    expect(r).toEqual({ ok: false, reason: 'not-new' });
+  });
+
+  it('POST: a bridge 5xx still throws BadGateway (a down bridge is not a silent refusal)', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.skip('c1', yakov)).rejects.toMatchObject({ message: expect.not.stringContaining(KEY) });
   });
 });

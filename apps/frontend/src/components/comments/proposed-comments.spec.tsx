@@ -8,7 +8,8 @@ vi.mock('@postmill-ai/react/translation/get.transation.service.client', () => ({
 }));
 
 // fetch spy the component calls for skip/mark-posted; set its resolved value per test.
-const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+// Default = a clean success ({ok:true}); refusal/5xx cases override with mockResolvedValueOnce.
+const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, status: 'skipped' }) }));
 vi.mock('@postmill-ai/helpers/utils/custom.fetch', () => ({
   useFetch: () => fetchMock,
 }));
@@ -77,5 +78,15 @@ describe('ProposedComments', () => {
     swrState = { data: undefined, isLoading: false, error: new Error('boom') };
     render(<ProposedComments />);
     expect(screen.getByText(/Failed to load/i)).toBeTruthy();
+  });
+
+  it('a refused action (bridge 409 {ok:false}) surfaces feedback and resyncs, with no false success', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: false, reason: 'not-new' }) });
+    render(<ProposedComments />);
+    fireEvent.click(screen.getByText(/^Skip$/i));
+    // The refusal reason is shown to the user...
+    await waitFor(() => expect(screen.getByText(/not-new/i)).toBeTruthy());
+    // ...and the list is re-fetched so the stale (already-acted) card drops.
+    expect(mutateSpy).toHaveBeenCalled();
   });
 });

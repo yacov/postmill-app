@@ -56,6 +56,7 @@ export const ProposedComments: FC = () => {
   const [reviewOnly, setReviewOnly] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const cards = useMemo(
     () => (data?.cards || []).filter((c) => !reviewOnly || c.review),
@@ -66,17 +67,28 @@ export const ProposedComments: FC = () => {
     [cards, selectedId]
   );
 
-  // Keep the editable draft synced to whichever card is selected.
+  // Keep the editable draft synced to whichever card is selected; clear any stale action error.
   useEffect(() => {
     setDraft(selected?.draft_comment || '');
+    setActionError(null);
   }, [selected?.card_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (cardId: string, path: 'skip' | 'mark-posted') => {
     setBusy(true);
+    setActionError(null);
     try {
       const res = await fetch(`/li-comments/${cardId}/${path}`, { method: 'POST' });
-      if (res.ok) {
+      const body = await res.json().catch(() => ({} as { ok?: boolean; reason?: string; error?: string }));
+      if (res.ok && body?.ok) {
+        // Acted: drop the card from view and refresh the list.
         setSelectedId(null);
+        mutate();
+      } else {
+        // Refused (e.g. already sent/skipped -> 409 {ok:false,reason}) or bridge down: tell the user
+        // and resync so a stale, already-acted card falls off the list instead of lingering.
+        setActionError(
+          body?.reason || body?.error || t('proposed_comments.action_failed', 'Could not update — refreshing')
+        );
         mutate();
       }
     } finally {
@@ -223,6 +235,11 @@ export const ProposedComments: FC = () => {
                   {t('proposed_comments.skip', 'Skip')}
                 </button>
               </div>
+              {actionError && (
+                <div className="text-[12px] text-red-500" role="alert">
+                  {actionError}
+                </div>
+              )}
             </div>
           )}
         </div>
