@@ -84,6 +84,10 @@ const SELF_SCOPED_CONTROLLERS = new Set<string>([
   'OAuthAppController',
   // /user/approved-apps/* — a user managing their own approved apps.
   'ApprovedAppsController',
+  // /li-comments/* — proposed LinkedIn comment cards, scoped to the authenticated user's own
+  // `person` via the LI_PERSON_MAP gate (an unmapped user gets nothing). No org resource to gate
+  // by role; skip/mark-posted act only on the caller's own cards through the Helper bridge.
+  'LiCommentsController',
 ]);
 
 // Super-admin controllers: the class-level gate is SuperAdminGuard, not RBAC.

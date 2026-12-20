@@ -55,6 +55,7 @@ import {
 import { AnnouncementsController } from '@postmill-ai/backend/api/routes/announcements.controller';
 import { ChannelConfigPerTenantController } from '@postmill-ai/backend/api/routes/channel-config.per-tenant.controller';
 import { SocialCommentsController } from '@postmill-ai/backend/api/routes/social-comments.controller';
+import { LiCommentsController } from '@postmill-ai/backend/api/routes/li-comments.controller';
 import { AiSettingsController } from '@postmill-ai/backend/api/routes/ai-settings.controller';
 import { AdminDefaultsController } from '@postmill-ai/backend/api/routes/admin-defaults.controller';
 import { AiModerateController } from '@postmill-ai/backend/api/routes/ai-moderate.controller';
@@ -124,6 +125,7 @@ export const authenticatedController = [
   SetupController,
   OrganizationsController,
   SocialCommentsController,
+  LiCommentsController,
   CampaignsController,
   PostsController,
   MediaController,
