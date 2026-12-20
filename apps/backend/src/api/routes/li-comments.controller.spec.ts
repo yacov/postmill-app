@@ -164,4 +164,36 @@ describe('LiCommentsController', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(ctrl.setStage('c1', { stage: 'won' }, yakov)).rejects.toMatchObject({ message: expect.not.stringContaining(KEY) });
   });
+
+  // --- discuss / redraft (chat) ---
+
+  it('POST /chat posts kind=comment_chat with the conversation + derived person', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, reply: 'hi', comment: null, refreshed: null }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const messages = [{ role: 'user', content: 'what angle?' }];
+    const r = await ctrl.chat('c1', { messages }, yakov);
+    expect(r).toMatchObject({ ok: true, reply: 'hi' });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ kind: 'comment_chat', cardId: 'c1', person: 'yakov', messages, refresh: false });
+  });
+
+  it('POST /chat forwards refresh:true (re-read from LinkedIn)', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, reply: 'x', refreshed: { count: 2 } }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await ctrl.chat('c1', { messages: [{ role: 'user', content: 're-read it' }], refresh: true }, yakov);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).refresh).toBe(true);
+  });
+
+  it('POST /chat for an UNMAPPED user -> throws, bridge NOT called', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.chat('c1', { messages: [{ role: 'user', content: 'x' }] }, stranger)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('POST /chat: a bridge 5xx (model failure) throws BadGateway', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 502, json: async () => ({ ok: false }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.chat('c1', { messages: [{ role: 'user', content: 'x' }] }, yakov)).rejects.toThrow();
+  });
 });

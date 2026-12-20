@@ -4,6 +4,7 @@ import { FC, useEffect, useMemo, useState } from 'react';
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
 import useSWR from 'swr';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
+import { CommentChatModal } from './comment-chat-modal';
 
 interface ThreadComment {
   author?: string;
@@ -77,6 +78,7 @@ export const ProposedComments: FC = () => {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
 
   const cards = useMemo(
     () => (data?.cards || []).filter((c) => !reviewOnly || c.review),
@@ -92,6 +94,7 @@ export const ProposedComments: FC = () => {
     setDraft(selected?.draft_comment || '');
     setNote(selected?.lead_note || '');
     setActionError(null);
+    setChatOpen(false);
   }, [selected?.card_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (cardId: string, path: 'skip' | 'mark-posted') => {
@@ -299,6 +302,12 @@ export const ProposedComments: FC = () => {
                 >
                   {t('proposed_comments.skip', 'Skip')}
                 </button>
+                <button
+                  onClick={() => setChatOpen(true)}
+                  className="px-[14px] py-[8px] border border-btnPrimary text-btnPrimary text-[13px] rounded-[8px] hover:bg-boxFocused"
+                >
+                  💬 {t('proposed_comments.discuss', 'Discuss / redraft')}
+                </button>
               </div>
 
               {/* lead-stage pipeline (phase 1): advance a commented lead toward a contract */}
@@ -349,6 +358,15 @@ export const ProposedComments: FC = () => {
             </div>
           )}
         </div>
+      )}
+
+      {chatOpen && selected && (
+        <CommentChatModal
+          cardId={selected.card_id}
+          authorName={selected.author_name}
+          onUseDraft={(text) => setDraft(text)}
+          onClose={() => setChatOpen(false)}
+        />
       )}
     </div>
   );

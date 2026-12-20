@@ -34,6 +34,7 @@ export class LiCommentsController {
       stage?: string | null;
       note?: string;
       kind?: 'comments' | 'pipeline';
+      chat?: { messages: { role: string; content: string }[]; refresh?: boolean };
     },
   ): Promise<{ status: number; body: unknown }> {
     const base = process.env.LI_BRIDGE_BASE;
@@ -47,10 +48,15 @@ export class LiCommentsController {
       if (kind === 'pipeline' && opts.stage) url += `&stage=${encodeURIComponent(opts.stage)}`;
       init = { method, headers: { 'x-li-bridge-key': key } };
     } else {
-      const payload: Record<string, unknown> = { kind: 'comment', person: opts.person, action: opts.action, cardId: opts.cardId };
-      if (opts.action === 'set_stage') {
-        payload.stage = opts.stage ?? null;
-        if (opts.note !== undefined) payload.note = opts.note;
+      let payload: Record<string, unknown>;
+      if (opts.chat) {
+        payload = { kind: 'comment_chat', person: opts.person, cardId: opts.cardId, messages: opts.chat.messages ?? [], refresh: !!opts.chat.refresh };
+      } else {
+        payload = { kind: 'comment', person: opts.person, action: opts.action, cardId: opts.cardId };
+        if (opts.action === 'set_stage') {
+          payload.stage = opts.stage ?? null;
+          if (opts.note !== undefined) payload.note = opts.note;
+        }
       }
       url = `${base}/api/li_bridge`;
       init = { method, headers: { 'x-li-bridge-key': key, 'content-type': 'application/json' }, body: JSON.stringify(payload) };
@@ -103,6 +109,24 @@ export class LiCommentsController {
     const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
     if (!person) throw new ForbiddenException('not authorized for li comments');
     const { status, body } = await this.callBridge('POST', { person, action: 'set_stage', cardId, stage: dto?.stage ?? null, note: dto?.note });
+    if (status >= 500) throw new BadGatewayException(`li bridge responded ${status}`);
+    return body;
+  }
+
+  /**
+   * Discuss / redraft a comment with the agent. The client holds the conversation and sends it each turn;
+   * `refresh` re-pulls the post's current comments from LinkedIn so the agent re-analyzes today's discussion.
+   * A model failure (5xx) throws; any proposed comment comes back in the body and the UI keeps it local.
+   */
+  @Post('/:cardId/chat')
+  async chat(
+    @Param('cardId') cardId: string,
+    @Body() dto: { messages: { role: string; content: string }[]; refresh?: boolean },
+    @GetUserFromRequest() user: User,
+  ): Promise<unknown> {
+    const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
+    if (!person) throw new ForbiddenException('not authorized for li comments');
+    const { status, body } = await this.callBridge('POST', { person, cardId, chat: { messages: dto?.messages ?? [], refresh: dto?.refresh } });
     if (status >= 500) throw new BadGatewayException(`li bridge responded ${status}`);
     return body;
   }

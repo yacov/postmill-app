@@ -137,4 +137,32 @@ describe('ProposedComments', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'engaged' } });
     expect(screen.getByText(/in pipeline/i)).toBeTruthy();
   });
+
+  // --- discuss / redraft chat modal ---
+
+  it('"Discuss / redraft" opens the chat modal for the selected card', () => {
+    render(<ProposedComments />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByText(/Discuss \/ redraft/i));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('a redraft from the modal (Use as draft) lands in the Draft box', async () => {
+    // Route /chat to the chat response shape; everything else keeps the default.
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith('/chat')
+        ? { ok: true, status: 200, json: async () => ({ ok: true, reply: 'try this', comment: 'Redrafted comment', refreshed: null }) }
+        : { ok: true, json: async () => ({ ok: true, status: 'skipped' }) }
+    );
+    render(<ProposedComments />);
+    fireEvent.click(screen.getByText(/Discuss \/ redraft/i));
+    fireEvent.change(screen.getByRole('textbox', { name: /message/i }), { target: { value: 'shorter' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }));
+
+    await waitFor(() => expect(screen.getByText(/Use as draft/i)).toBeTruthy());
+    fireEvent.click(screen.getByText(/Use as draft/i));
+
+    const draftBox = screen.getByRole('textbox', { name: /draft/i }) as HTMLTextAreaElement;
+    expect(draftBox.value).toBe('Redrafted comment');
+  });
 });
