@@ -27,6 +27,8 @@ export interface ProposedCard {
   draft_comment?: string;
   post_url?: string;
   review?: boolean;
+  source?: string;
+  is_submitter?: boolean;
   lead_stage?: string | null;
   lead_stage_at?: string;
   lead_note?: string;
@@ -53,14 +55,17 @@ const LEAD_STAGES: { key: string; label: string }[] = [
  * and an editable draft. No API posting: Open-on-LinkedIn (copy the edited draft + open the post),
  * Mark posted, Skip. All ops go through the same-origin /li-comments proxy.
  */
-export const ProposedComments: FC = () => {
+export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'comment' }) => {
   const t = useT();
   const fetch = useFetch();
-  // view: 'new' = the daily proposed queue (status new); 'pipeline' = all tracked leads; else one stage.
+  // view: 'new' = the daily queue (status new); 'pipeline' = all tracked leads; else one stage.
+  // mode: 'comment' = proposed comments on others' posts; 'reply' = replies to MY comments (source='reply').
   const [view, setView] = useState<string>('new');
   const listKey =
     view === 'new'
-      ? '/li-comments'
+      ? mode === 'reply'
+        ? '/li-comments/replies'
+        : '/li-comments'
       : `/li-comments/pipeline${view === 'pipeline' ? '' : `?stage=${encodeURIComponent(view)}`}`;
   const { data, isLoading, error, mutate } = useSWR<ListResponse>(
     listKey,
@@ -200,7 +205,9 @@ export const ProposedComments: FC = () => {
           </select>
           <span className="text-[13px] text-newTableText">
             {view === 'new'
-              ? `${cards.length} ${t('proposed_comments.proposed', 'proposed')} · ${data?.postedToday ?? 0} ${t('proposed_comments.posted_today', 'posted today')}`
+              ? mode === 'reply'
+                ? `${cards.length} ${t('proposed_comments.replies_to_answer', 'to answer')} · ${data?.postedToday ?? 0} ${t('proposed_comments.replied_today', 'replied today')}`
+                : `${cards.length} ${t('proposed_comments.proposed', 'proposed')} · ${data?.postedToday ?? 0} ${t('proposed_comments.posted_today', 'posted today')}`
               : `${cards.length} ${t('proposed_comments.in_pipeline', 'in pipeline')}`}
           </span>
         </div>
@@ -212,7 +219,9 @@ export const ProposedComments: FC = () => {
 
       {cards.length === 0 && (
         <div className="flex items-center justify-center h-[160px] text-newTableText">
-          {t('proposed_comments.empty', 'No proposed comments right now')}
+          {mode === 'reply'
+            ? t('proposed_comments.empty_replies', 'No replies to answer right now')
+            : t('proposed_comments.empty', 'No proposed comments right now')}
         </div>
       )}
 
@@ -235,7 +244,9 @@ export const ProposedComments: FC = () => {
                   {c.author_name}
                 </div>
                 <div className="text-[11px] text-newTableText truncate">
-                  {c.icp_fit} · 💬{c.comments ?? 0} · {age(c.published_at)}
+                  {mode === 'reply'
+                    ? `${c.is_submitter ? t('proposed_comments.post_author', 'post author') : t('proposed_comments.reader', 'reader')} · ${age(c.published_at)}`
+                    : `${c.icp_fit} · 💬${c.comments ?? 0} · ${age(c.published_at)}`}
                 </div>
               </button>
             ))}

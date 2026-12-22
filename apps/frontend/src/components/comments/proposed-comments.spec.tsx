@@ -52,6 +52,14 @@ describe('ProposedComments', () => {
     expect(screen.getByText(/Уже обсуждают/)).toBeTruthy();
   });
 
+  it('mode=reply shows reply-mode labels (to answer / post author) for a reply card', () => {
+    const replyCard = { ...card, source: 'reply', is_submitter: true, icp_fit: undefined, comments: undefined };
+    swrState = { data: { cards: [replyCard], postedToday: 0 }, isLoading: false, error: undefined };
+    render(<ProposedComments mode="reply" />);
+    expect(screen.getByText(/to answer/i)).toBeTruthy();   // count line, not "proposed"
+    expect(screen.getByText(/post author/i)).toBeTruthy();  // list subtitle from is_submitter
+  });
+
   it('Open on LinkedIn copies the EDITED draft and opens the post', async () => {
     render(<ProposedComments />);
     const box = screen.getByRole('textbox', { name: /draft/i }) as HTMLTextAreaElement;
