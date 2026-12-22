@@ -58,6 +58,33 @@ describe('LiCommentsController', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('GET /replies lists the mapped user\'s reply cards, passing source=reply + person + key', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ cards: [{ card_id: 'r1', source: 'reply' }], postedToday: 0 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.replies(yakov);
+    expect(r).toEqual({ cards: [{ card_id: 'r1', source: 'reply' }], postedToday: 0 });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('kind=comments');
+    expect(url).toContain('person=yakov');
+    expect(url).toContain('source=reply');
+    expect(init.headers['x-li-bridge-key']).toBe(KEY);
+  });
+
+  it('GET list (proposed) does NOT send a source param — the bridge defaults it to comment', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ cards: [], postedToday: 0 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await ctrl.list(yakov);
+    expect(fetchMock.mock.calls[0][0]).not.toContain('source=');
+  });
+
+  it('GET /replies for an UNMAPPED user -> empty, bridge NOT called (per-user gate)', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.replies(stranger);
+    expect(r).toEqual({ cards: [], postedToday: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('POST skip for a mapped user posts action + derived person (never from the request)', async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, status: 'skipped' }) }));
     vi.stubGlobal('fetch', fetchMock);

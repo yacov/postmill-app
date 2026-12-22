@@ -34,6 +34,7 @@ export class LiCommentsController {
       stage?: string | null;
       note?: string;
       kind?: 'comments' | 'pipeline';
+      source?: 'comment' | 'reply';
       chat?: { messages: { role: string; content: string }[]; refresh?: boolean };
       prefetch?: boolean;
     },
@@ -47,6 +48,7 @@ export class LiCommentsController {
       const kind = opts.kind ?? 'comments';
       url = `${base}/api/li_bridge?kind=${kind}&person=${encodeURIComponent(opts.person)}`;
       if (kind === 'pipeline' && opts.stage) url += `&stage=${encodeURIComponent(opts.stage)}`;
+      if (kind === 'comments' && opts.source) url += `&source=${encodeURIComponent(opts.source)}`;
       init = { method, headers: { 'x-li-bridge-key': key } };
     } else {
       let payload: Record<string, unknown>;
@@ -75,6 +77,17 @@ export class LiCommentsController {
     if (!person) return { cards: [], postedToday: 0 };
     const { status, body } = await this.callBridge('GET', { person });
     // A list that didn't come back cleanly is an error, not data -> surfaces as the UI's error state.
+    if (status < 200 || status >= 300) throw new BadGatewayException(`li bridge responded ${status}`);
+    return body;
+  }
+
+  /** "Replies to my comments" tab: the mapped user's reply-sweep cards (source='reply', status new). Same
+   *  card shape + the shared skip/mark-posted/chat/stage actions below (all cardId-keyed, source-agnostic). */
+  @Get('/replies')
+  async replies(@GetUserFromRequest() user: User): Promise<unknown> {
+    const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
+    if (!person) return { cards: [], postedToday: 0 };
+    const { status, body } = await this.callBridge('GET', { person, source: 'reply' });
     if (status < 200 || status >= 300) throw new BadGatewayException(`li bridge responded ${status}`);
     return body;
   }

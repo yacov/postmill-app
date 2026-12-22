@@ -7,7 +7,7 @@ import { useT } from '@postmill-ai/react/translation/get.transation.service.clie
 
 const RepliesPage: FC = () => {
   const t = useT();
-  const [tab, setTab] = useState<'replies' | 'proposed'>('replies');
+  const [tab, setTab] = useState<'replies' | 'proposed' | 'myreplies'>('replies');
 
   const tabClass = (active: boolean) =>
     `px-[14px] py-[8px] text-[13px] font-medium rounded-[8px] transition-colors ${
@@ -23,8 +23,11 @@ const RepliesPage: FC = () => {
         <button role="tab" aria-selected={tab === 'proposed'} onClick={() => setTab('proposed')} className={tabClass(tab === 'proposed')}>
           {t('replies.tab_proposed', 'Proposed comments')}
         </button>
+        <button role="tab" aria-selected={tab === 'myreplies'} onClick={() => setTab('myreplies')} className={tabClass(tab === 'myreplies')}>
+          {t('replies.tab_myreplies', 'Replies to my comments')}
+        </button>
       </div>
-      {tab === 'replies' ? <CommentInbox /> : <ProposedComments />}
+      {tab === 'replies' ? <CommentInbox /> : tab === 'myreplies' ? <ProposedComments mode="reply" /> : <ProposedComments />}
     </div>
   );
 };
