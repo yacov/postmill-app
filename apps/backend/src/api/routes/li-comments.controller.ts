@@ -37,6 +37,8 @@ export class LiCommentsController {
       source?: 'comment' | 'reply';
       chat?: { messages: { role: string; content: string }[]; refresh?: boolean };
       prefetch?: boolean;
+      lookup?: { query: string; email?: boolean };
+      insights?: { query?: string; cardId?: string };
     },
   ): Promise<{ status: number; body: unknown }> {
     const base = process.env.LI_BRIDGE_BASE;
@@ -52,7 +54,11 @@ export class LiCommentsController {
       init = { method, headers: { 'x-li-bridge-key': key } };
     } else {
       let payload: Record<string, unknown>;
-      if (opts.prefetch) {
+      if (opts.lookup) {
+        payload = { kind: 'enrich_lookup', person: opts.person, query: opts.lookup.query, email: !!opts.lookup.email };
+      } else if (opts.insights) {
+        payload = { kind: 'company_insights', person: opts.person, query: opts.insights.query, cardId: opts.insights.cardId };
+      } else if (opts.prefetch) {
         payload = { kind: 'comment_prefetch', person: opts.person, cardId: opts.cardId };
       } else if (opts.chat) {
         payload = { kind: 'comment_chat', person: opts.person, cardId: opts.cardId, messages: opts.chat.messages ?? [], refresh: !!opts.chat.refresh };
@@ -160,6 +166,34 @@ export class LiCommentsController {
     const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
     if (!person) throw new ForbiddenException('not authorized for li comments');
     const { status, body } = await this.callBridge('POST', { person, cardId, prefetch: true });
+    if (body && typeof body === 'object' && 'ok' in (body as Record<string, unknown>)) return body;
+    throw new BadGatewayException(`li bridge responded ${status}`);
+  }
+
+  /**
+   * On-demand person/company lookup (not card-bound) — paste a LinkedIn URL / identifier (→ full profile)
+   * or a name (→ candidate matches). For DMers, profile-viewers, anyone off-card. A non-5xx envelope is
+   * returned so the UI shows it; only a crashed bridge throws.
+   */
+  @Post('/lookup')
+  async lookup(@Body() dto: { query: string; email?: boolean }, @GetUserFromRequest() user: User): Promise<unknown> {
+    const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
+    if (!person) throw new ForbiddenException('not authorized for li comments');
+    const { status, body } = await this.callBridge('POST', { person, lookup: { query: dto?.query, email: dto?.email } });
+    if (body && typeof body === 'object' && 'ok' in (body as Record<string, unknown>)) return body;
+    throw new BadGatewayException(`li bridge responded ${status}`);
+  }
+
+  /**
+   * Deep company dossier (paid ~$0.10). Pass `cardId` to dossier the card's enriched company (served from /
+   * cached onto the card), or `query` for a standalone company. A non-5xx envelope is returned; only a
+   * crashed bridge throws.
+   */
+  @Post('/company-insights')
+  async companyInsights(@Body() dto: { query?: string; cardId?: string }, @GetUserFromRequest() user: User): Promise<unknown> {
+    const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
+    if (!person) throw new ForbiddenException('not authorized for li comments');
+    const { status, body } = await this.callBridge('POST', { person, insights: { query: dto?.query, cardId: dto?.cardId } });
     if (body && typeof body === 'object' && 'ok' in (body as Record<string, unknown>)) return body;
     throw new BadGatewayException(`li bridge responded ${status}`);
   }

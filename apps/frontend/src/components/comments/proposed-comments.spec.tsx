@@ -176,6 +176,41 @@ describe('ProposedComments', () => {
     expect(screen.queryByText(/View profile/)).toBeNull();
   });
 
+  it('Look up POSTs the query to /lookup and renders the returned profile', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith('/lookup')
+        ? { ok: true, json: async () => ({ ok: true, profile: { current_title: 'CTO', current_company: 'Globex', linkedin_url: 'https://x/in/j' }, candidates: [] }) }
+        : { ok: true, json: async () => ({ ok: true }) }
+    );
+    render(<ProposedComments />);
+    fireEvent.change(screen.getByLabelText(/Look up a person/i), { target: { value: 'https://www.linkedin.com/in/jane' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Look up$/i }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/lookup'));
+      expect(call).toBeTruthy();
+      expect(JSON.parse(call![1].body)).toMatchObject({ query: 'https://www.linkedin.com/in/jane' });
+    });
+    await waitFor(() => expect(screen.getByText(/CTO @ Globex/)).toBeTruthy());
+  });
+
+  it('Company dossier POSTs the cardId to /company-insights and renders the dossier', async () => {
+    swrState = { data: { cards: [{ ...card, author_enrichment: { current_company: 'Globex', current_title: 'CTO' } }], postedToday: 0 }, isLoading: false, error: undefined };
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith('/company-insights')
+        ? { ok: true, json: async () => ({ ok: true, insights: { name: 'Globex', industry: 'Software', business_challenges: ['legacy stack'], why_now: ['raised Series B'] } }) }
+        : { ok: true, json: async () => ({ ok: true }) }
+    );
+    render(<ProposedComments />);
+    fireEvent.click(screen.getByRole('button', { name: /Company dossier/i }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/company-insights'));
+      expect(call).toBeTruthy();
+      expect(JSON.parse(call![1].body)).toMatchObject({ cardId: 'c1' });
+    });
+    await waitFor(() => expect(screen.getByText(/legacy stack/)).toBeTruthy());
+    expect(screen.getByText(/raised Series B/)).toBeTruthy();
+  });
+
   // --- discuss / redraft chat modal ---
 
   it('"Discuss / redraft" opens the chat modal for the selected card', () => {

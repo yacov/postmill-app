@@ -252,4 +252,30 @@ describe('LiCommentsController', () => {
     await expect(ctrl.prefetch('c1', stranger)).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('POST /lookup proxies enrich_lookup with the mapped person + query', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, profile: { name: 'Jane' }, candidates: [] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.lookup({ query: 'https://x/in/jane' }, yakov);
+    expect(r).toMatchObject({ ok: true, profile: { name: 'Jane' } });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ kind: 'enrich_lookup', person: 'yakov', query: 'https://x/in/jane' });
+  });
+
+  it('POST /company-insights proxies company_insights with person + cardId', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, insights: { name: 'Globex' } }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.companyInsights({ cardId: 'c1' }, yakov);
+    expect(r).toMatchObject({ ok: true, insights: { name: 'Globex' } });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ kind: 'company_insights', person: 'yakov', cardId: 'c1' });
+  });
+
+  it('POST /lookup + /company-insights for an UNMAPPED user -> throw, bridge NOT called', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.lookup({ query: 'x' }, stranger)).rejects.toThrow();
+    await expect(ctrl.companyInsights({ query: 'x' }, stranger)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
