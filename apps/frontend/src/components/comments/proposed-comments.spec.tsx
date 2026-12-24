@@ -146,6 +146,36 @@ describe('ProposedComments', () => {
     expect(screen.getByText(/in pipeline/i)).toBeTruthy();
   });
 
+  // --- author enrichment (HarvestAPI) ---
+
+  it('renders author enrichment (company/role, reach, open-to-work, profile link) when present', () => {
+    const enriched = {
+      ...card,
+      author_enrichment: {
+        current_title: 'Head of QA',
+        current_company: 'Acme',
+        location: 'Stockholm, Sweden',
+        followers: 1300,
+        connections: 712,
+        open_to_work: true,
+        email: 'daniel@acme.se',
+        linkedin_url: 'https://www.linkedin.com/in/danielw',
+      },
+    };
+    swrState = { data: { cards: [enriched], postedToday: 0 }, isLoading: false, error: undefined };
+    render(<ProposedComments />);
+    expect(screen.getByText(/Head of QA @ Acme/)).toBeTruthy();   // detail: role @ company · location
+    expect(screen.getByText(/1,300 followers/)).toBeTruthy();
+    expect(screen.getByText(/open to work/)).toBeTruthy();
+    const link = screen.getByText(/View profile/) as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('https://www.linkedin.com/in/danielw');
+  });
+
+  it('shows no enrichment block when the card is not enriched', () => {
+    render(<ProposedComments />);                                 // default card has no author_enrichment
+    expect(screen.queryByText(/View profile/)).toBeNull();
+  });
+
   // --- discuss / redraft chat modal ---
 
   it('"Discuss / redraft" opens the chat modal for the selected card', () => {

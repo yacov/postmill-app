@@ -11,10 +11,27 @@ interface ThreadComment {
   text: string;
 }
 
+/** HarvestAPI author enrichment cached on the card (subset of harvest-enrich.parseProfile). */
+export interface AuthorEnrichment {
+  name?: string;
+  headline?: string;
+  current_company?: string | null;
+  current_company_url?: string | null;
+  current_title?: string | null;
+  location?: string | null;
+  email?: string | null;
+  connections?: number | null;
+  followers?: number | null;
+  open_to_work?: boolean;
+  linkedin_url?: string | null;
+  top_skills?: string[];
+}
+
 export interface ProposedCard {
   card_id: string;
   author_name?: string;
   author_headline?: string;
+  author_enrichment?: AuthorEnrichment | null;
   icp_fit?: string;
   buying_signal?: number;
   composite?: number;
@@ -48,6 +65,40 @@ const LEAD_STAGES: { key: string; label: string }[] = [
   { key: 'won', label: 'Won' },
   { key: 'lost', label: 'Lost' },
 ];
+
+const fmtNum = (n?: number | null) => (typeof n === 'number' ? n.toLocaleString() : null);
+
+/** Compact "who is this" panel from HarvestAPI enrichment — company/role, reach, open-to-work, email. */
+const AuthorEnrichmentView: FC<{ e: AuthorEnrichment; t: ReturnType<typeof useT> }> = ({ e, t }) => {
+  const role =
+    e.current_title && e.current_company
+      ? `${e.current_title} @ ${e.current_company}`
+      : e.current_company || e.current_title || '';
+  const head = [role, e.location].filter(Boolean).join(' · ');
+  const stats = [
+    e.followers != null ? `${fmtNum(e.followers)} ${t('proposed_comments.followers', 'followers')}` : null,
+    e.connections != null ? `${fmtNum(e.connections)}+ ${t('proposed_comments.connections', 'connections')}` : null,
+    e.open_to_work ? t('proposed_comments.open_to_work', 'open to work') : null,
+    e.email || null,
+  ].filter(Boolean);
+  if (!head && stats.length === 0 && !e.linkedin_url) return null;
+  return (
+    <div className="text-[12px] text-newTableText bg-newBgColor rounded-[8px] border border-newTableBorder p-[10px] flex flex-col gap-[3px]">
+      {head && <div className="text-textColor">🏢 {head}</div>}
+      {stats.length > 0 && <div>{stats.join(' · ')}</div>}
+      {e.linkedin_url && (
+        <a
+          href={e.linkedin_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-btnPrimary hover:underline w-fit"
+        >
+          {t('proposed_comments.view_profile', 'View profile ↗')}
+        </a>
+      )}
+    </div>
+  );
+};
 
 /**
  * Tab 2 of /replies — the proposed LinkedIn comments (li_comment_cards, status new, this user's
@@ -248,6 +299,13 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
                     ? `${c.is_submitter ? t('proposed_comments.post_author', 'post author') : t('proposed_comments.reader', 'reader')} · ${age(c.published_at)}`
                     : `${c.icp_fit} · 💬${c.comments ?? 0} · ${age(c.published_at)}`}
                 </div>
+                {c.author_enrichment?.current_company && (
+                  <div className="text-[11px] text-newTableText/70 truncate">
+                    🏢{' '}
+                    {c.author_enrichment.current_title ? `${c.author_enrichment.current_title} · ` : ''}
+                    {c.author_enrichment.current_company}
+                  </div>
+                )}
               </button>
             ))}
           </div>
@@ -260,6 +318,7 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
                 {selected.author_name}
                 {selected.author_headline ? ` — ${selected.author_headline}` : ''}
               </div>
+              {selected.author_enrichment && <AuthorEnrichmentView e={selected.author_enrichment} t={t} />}
               {selected.brief_ru && (
                 <div className="text-[13px] text-textColor">
                   📄 {t('proposed_comments.brief', 'О чём пост')}: {selected.brief_ru}
