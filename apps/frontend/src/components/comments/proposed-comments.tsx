@@ -100,6 +100,60 @@ const AuthorEnrichmentView: FC<{ e: AuthorEnrichment; t: ReturnType<typeof useT>
   );
 };
 
+/** Deep company dossier (GET_ACCOUNT_INSIGHTS). */
+export interface CompanyInsights {
+  name?: string;
+  industry?: string;
+  employees?: string;
+  employee_range?: string;
+  headquarters?: string;
+  description?: string;
+  business_challenges?: string[];
+  strategic_priorities?: string[];
+  how_they_make_money?: string | null;
+  competitive_landscape?: string | null;
+  key_people?: { name?: string; title?: string; linkedin_url?: string | null }[];
+  why_now?: string[];
+}
+
+const DossierList: FC<{ label: string; items: string[] }> = ({ label, items }) => (
+  <div>
+    <span className="text-textColor">{label}:</span>
+    <ul className="list-disc ms-[16px]">
+      {items.map((x, i) => (
+        <li key={i}>{x}</li>
+      ))}
+    </ul>
+  </div>
+);
+
+/** Renders the sales dossier — firmographics + why-now, challenges, priorities, revenue, key people. */
+const DossierView: FC<{ d: CompanyInsights; t: ReturnType<typeof useT> }> = ({ d, t }) => (
+  <div className="text-[12px] text-newTableText bg-newBgColor rounded-[8px] border border-newTableBorder p-[10px] flex flex-col gap-[6px]">
+    <div className="text-textColor font-medium">
+      🏢 {[d.name, d.industry, d.employees, d.headquarters].filter(Boolean).join(' · ')}
+    </div>
+    {!!d.why_now?.length && <DossierList label={t('proposed_comments.why_now', 'Why now')} items={d.why_now} />}
+    {!!d.business_challenges?.length && (
+      <DossierList label={t('proposed_comments.challenges', 'Challenges')} items={d.business_challenges} />
+    )}
+    {!!d.strategic_priorities?.length && (
+      <DossierList label={t('proposed_comments.priorities', 'Priorities')} items={d.strategic_priorities} />
+    )}
+    {d.how_they_make_money && (
+      <div>
+        <span className="text-textColor">{t('proposed_comments.revenue', 'Revenue')}:</span> {d.how_they_make_money}
+      </div>
+    )}
+    {!!d.key_people?.length && (
+      <div>
+        <span className="text-textColor">{t('proposed_comments.key_people', 'Key people')}:</span>{' '}
+        {d.key_people.map((p) => `${p.name}${p.title ? ` (${p.title})` : ''}`).join(' · ')}
+      </div>
+    )}
+  </div>
+);
+
 /**
  * Tab 2 of /replies — the proposed LinkedIn comments (li_comment_cards, status new, this user's
  * person). Desktop master-detail: a scannable list + the full card with the real existing thread
@@ -135,6 +189,15 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [dossier, setDossier] = useState<CompanyInsights | null>(null);
+  const [dossierBusy, setDossierBusy] = useState(false);
+  const [lookupQ, setLookupQ] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupResult, setLookupResult] = useState<{
+    profile?: AuthorEnrichment | null;
+    candidates?: { name?: string; title?: string; linkedin_url?: string | null }[];
+    error?: string | null;
+  } | null>(null);
 
   const cards = useMemo(
     () => (data?.cards || []).filter((c) => !reviewOnly || c.review),
@@ -151,6 +214,7 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
     setNote(selected?.lead_note || '');
     setActionError(null);
     setChatOpen(false);
+    setDossier(null); // a dossier belongs to one card; clear it when the selection changes
   }, [selected?.card_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (cardId: string, path: 'skip' | 'mark-posted') => {
@@ -204,6 +268,37 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
   const openOnLinkedIn = (c: ProposedCard) => {
     navigator.clipboard?.writeText(draft);
     if (c.post_url) window.open(c.post_url, '_blank', 'noopener');
+  };
+
+  // Deep company dossier (paid ~$0.10) for the selected card's enriched company. No content-type header —
+  // customFetch sets it (a duplicate collapses to a value express.json() won't parse; see setStage).
+  const fetchDossier = async (cardId: string) => {
+    setDossierBusy(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/li-comments/company-insights', { method: 'POST', body: JSON.stringify({ cardId }) });
+      const body = await res.json().catch(() => ({} as { ok?: boolean; insights?: CompanyInsights; error?: string }));
+      if (res.ok && body?.ok && body.insights) setDossier(body.insights);
+      else setActionError(body?.error || t('proposed_comments.dossier_failed', 'No dossier available'));
+    } finally {
+      setDossierBusy(false);
+    }
+  };
+
+  // On-demand lookup of a pasted LinkedIn URL / name (for DMers, profile-viewers, anyone off-card).
+  const doLookup = async () => {
+    const q = lookupQ.trim();
+    if (!q) return;
+    setLookupBusy(true);
+    setLookupResult(null);
+    try {
+      const res = await fetch('/li-comments/lookup', { method: 'POST', body: JSON.stringify({ query: q }) });
+      const body = await res.json().catch(() => ({} as { ok?: boolean; profile?: AuthorEnrichment; candidates?: []; error?: string }));
+      if (res.ok && body?.ok) setLookupResult({ profile: body.profile ?? null, candidates: body.candidates ?? [], error: null });
+      else setLookupResult({ error: body?.error || t('proposed_comments.lookup_failed', 'Lookup failed') });
+    } finally {
+      setLookupBusy(false);
+    }
   };
 
   if (error) {
@@ -268,6 +363,55 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
         </label>
       </div>
 
+      <details className="text-[12px]">
+        <summary className="cursor-pointer text-newTableText select-none">
+          🔎 {t('proposed_comments.lookup', 'Look up a person / company')}
+        </summary>
+        <div className="flex items-center gap-[8px] mt-[6px]">
+          <input
+            type="text"
+            value={lookupQ}
+            onChange={(e) => setLookupQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && doLookup()}
+            aria-label={t('proposed_comments.lookup', 'Look up a person / company')}
+            placeholder={t('proposed_comments.lookup_ph', 'LinkedIn URL, identifier, or full name…')}
+            className="flex-1 p-[8px] rounded-[8px] bg-newBgColor border border-newTableBorder text-[13px] text-textColor outline-hidden focus:border-btnPrimary"
+          />
+          <button
+            onClick={doLookup}
+            disabled={lookupBusy}
+            className="px-[12px] py-[8px] bg-btnPrimary text-white text-[13px] rounded-[8px] hover:bg-btnPrimary/90 disabled:opacity-50"
+          >
+            {lookupBusy ? t('proposed_comments.lookup_loading', 'Looking…') : t('proposed_comments.lookup_go', 'Look up')}
+          </button>
+        </div>
+        {lookupResult?.error && (
+          <div className="text-[12px] text-red-500 mt-[6px]" role="alert">
+            {lookupResult.error}
+          </div>
+        )}
+        {lookupResult?.profile && (
+          <div className="mt-[6px]">
+            <AuthorEnrichmentView e={lookupResult.profile} t={t} />
+          </div>
+        )}
+        {!!lookupResult?.candidates?.length && (
+          <div className="mt-[6px] flex flex-col gap-[4px]">
+            {lookupResult.candidates.map((c, i) => (
+              <div key={i} className="text-[12px] text-newTableText">
+                <span className="text-textColor">{c.name}</span>
+                {c.title ? ` — ${c.title}` : ''}{' '}
+                {c.linkedin_url && (
+                  <a href={c.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-btnPrimary hover:underline">
+                    ↗
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </details>
+
       {cards.length === 0 && (
         <div className="flex items-center justify-center h-[160px] text-newTableText">
           {mode === 'reply'
@@ -319,6 +463,18 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
                 {selected.author_headline ? ` — ${selected.author_headline}` : ''}
               </div>
               {selected.author_enrichment && <AuthorEnrichmentView e={selected.author_enrichment} t={t} />}
+              {selected.author_enrichment?.current_company && (
+                <button
+                  onClick={() => fetchDossier(selected.card_id)}
+                  disabled={dossierBusy}
+                  className="text-[12px] text-btnPrimary hover:underline w-fit disabled:opacity-50"
+                >
+                  {dossierBusy
+                    ? t('proposed_comments.dossier_loading', 'Loading dossier…')
+                    : `🏢 ${t('proposed_comments.dossier', 'Company dossier')}`}
+                </button>
+              )}
+              {dossier && <DossierView d={dossier} t={t} />}
               {selected.brief_ru && (
                 <div className="text-[13px] text-textColor">
                   📄 {t('proposed_comments.brief', 'О чём пост')}: {selected.brief_ru}
