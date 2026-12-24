@@ -39,6 +39,7 @@ export class LiCommentsController {
       prefetch?: boolean;
       lookup?: { query: string; email?: boolean };
       insights?: { query?: string; cardId?: string };
+      replyRefresh?: boolean;
     },
   ): Promise<{ status: number; body: unknown }> {
     const base = process.env.LI_BRIDGE_BASE;
@@ -54,7 +55,9 @@ export class LiCommentsController {
       init = { method, headers: { 'x-li-bridge-key': key } };
     } else {
       let payload: Record<string, unknown>;
-      if (opts.lookup) {
+      if (opts.replyRefresh) {
+        payload = { kind: 'reply_refresh', person: opts.person };
+      } else if (opts.lookup) {
         payload = { kind: 'enrich_lookup', person: opts.person, query: opts.lookup.query, email: !!opts.lookup.email };
       } else if (opts.insights) {
         payload = { kind: 'company_insights', person: opts.person, query: opts.insights.query, cardId: opts.insights.cardId };
@@ -194,6 +197,20 @@ export class LiCommentsController {
     const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
     if (!person) throw new ForbiddenException('not authorized for li comments');
     const { status, body } = await this.callBridge('POST', { person, insights: { query: dto?.query, cardId: dto?.cardId } });
+    if (body && typeof body === 'object' && 'ok' in (body as Record<string, unknown>)) return body;
+    throw new BadGatewayException(`li bridge responded ${status}`);
+  }
+
+  /**
+   * On-demand "Refresh now" for the replies-to-my-comments queue — runs the cloud reply-sweep immediately
+   * (debounced) so Tab 3 can be refreshed between the hourly ticks. A non-5xx envelope is returned; only a
+   * crashed bridge throws.
+   */
+  @Post('/reply-refresh')
+  async replyRefresh(@GetUserFromRequest() user: User): Promise<unknown> {
+    const person = resolvePerson(user?.email, process.env.LI_PERSON_MAP);
+    if (!person) throw new ForbiddenException('not authorized for li comments');
+    const { status, body } = await this.callBridge('POST', { person, replyRefresh: true });
     if (body && typeof body === 'object' && 'ok' in (body as Record<string, unknown>)) return body;
     throw new BadGatewayException(`li bridge responded ${status}`);
   }

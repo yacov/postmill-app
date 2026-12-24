@@ -198,6 +198,7 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
     candidates?: { name?: string; title?: string; linkedin_url?: string | null }[];
     error?: string | null;
   } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const cards = useMemo(
     () => (data?.cards || []).filter((c) => !reviewOnly || c.review),
@@ -301,6 +302,20 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
     }
   };
 
+  // On-demand "Refresh now" (Tab 3): run the cloud reply-sweep immediately, then revalidate the list.
+  const refreshReplies = async () => {
+    setRefreshing(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/li-comments/reply-refresh', { method: 'POST', body: JSON.stringify({}) });
+      const body = await res.json().catch(() => ({} as { ok?: boolean; error?: string }));
+      if (res.ok && body?.ok) await mutate();
+      else setActionError(body?.error || t('proposed_comments.refresh_failed', 'Refresh failed'));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center py-[48px] text-center">
@@ -361,6 +376,17 @@ export const ProposedComments: FC<{ mode?: 'comment' | 'reply' }> = ({ mode = 'c
           <input type="checkbox" checked={reviewOnly} onChange={(e) => setReviewOnly(e.target.checked)} />
           {t('proposed_comments.review_only', 'Needs review only')}
         </label>
+        {mode === 'reply' && (
+          <button
+            onClick={refreshReplies}
+            disabled={refreshing}
+            className="text-[12px] text-btnPrimary hover:underline disabled:opacity-50 ms-auto"
+          >
+            {refreshing
+              ? t('proposed_comments.refreshing', 'Checking for new replies…')
+              : `🔄 ${t('proposed_comments.refresh_now', 'Refresh now')}`}
+          </button>
+        )}
       </div>
 
       <details className="text-[12px]">

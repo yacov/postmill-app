@@ -278,4 +278,35 @@ describe('LiCommentsController', () => {
     await expect(ctrl.companyInsights({ query: 'x' }, stranger)).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  // --- on-demand reply-sweep refresh (Phase E, Tab 3 "Refresh now") ---
+
+  it('POST /reply-refresh proxies reply_refresh with the derived person (never from the request)', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, added: 2, spend: 7 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.replyRefresh(yakov);
+    expect(r).toMatchObject({ ok: true, added: 2 });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ kind: 'reply_refresh', person: 'yakov' });
+  });
+
+  it('POST /reply-refresh: a debounced/skipped envelope ({ok:false,skipped}) is RETURNED, not thrown', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: false, skipped: 'debounced' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await ctrl.replyRefresh(yakov);
+    expect(r).toEqual({ ok: false, skipped: 'debounced' });
+  });
+
+  it('POST /reply-refresh for an UNMAPPED user -> throws (403), bridge NOT called', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.replyRefresh(stranger)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('POST /reply-refresh: a crashed/unreachable bridge (no {ok} envelope) throws BadGateway WITHOUT leaking the key', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 502, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ctrl.replyRefresh(yakov)).rejects.toMatchObject({ message: expect.not.stringContaining(KEY) });
+  });
 });
