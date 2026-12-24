@@ -211,6 +211,31 @@ describe('ProposedComments', () => {
     expect(screen.getByText(/raised Series B/)).toBeTruthy();
   });
 
+  // --- on-demand reply refresh (Phase E, Tab 3 "Refresh now") ---
+
+  it('mode=reply shows a "Refresh now" button that runs the sweep and revalidates', async () => {
+    const replyCard = { ...card, source: 'reply', is_submitter: true, icp_fit: undefined, comments: undefined };
+    swrState = { data: { cards: [replyCard], postedToday: 0 }, isLoading: false, error: undefined };
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith('/reply-refresh')
+        ? { ok: true, json: async () => ({ ok: true, added: 1 }) }
+        : { ok: true, json: async () => ({ ok: true }) }
+    );
+    render(<ProposedComments mode="reply" />);
+    fireEvent.click(screen.getByRole('button', { name: /Refresh now/i }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/reply-refresh'));
+      expect(call).toBeTruthy();
+      expect(call![1].method).toBe('POST');
+    });
+    await waitFor(() => expect(mutateSpy).toHaveBeenCalled());
+  });
+
+  it('mode=comment (proposed) does NOT show a "Refresh now" button', () => {
+    render(<ProposedComments />);
+    expect(screen.queryByRole('button', { name: /Refresh now/i })).toBeNull();
+  });
+
   // --- discuss / redraft chat modal ---
 
   it('"Discuss / redraft" opens the chat modal for the selected card', () => {
